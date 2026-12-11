@@ -1,0 +1,34 @@
+# Environment & Secrets
+.env
+*.env
+!.env.example
+
+# Python / Flask (backend)
+backend/__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+instance/
+*.sqlite3
+*.db
+
+# Node / React (frontend)
+frontend/node_modules/
+**/node_modules/
+frontend/dist/
+frontend/build/
+.vite/
+npm-debug.log*
+
+# Uploads / Runtime files
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

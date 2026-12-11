@@ -1,0 +1,105 @@
+{
+  "candidate": {
+    "city": "Pune",
+    "country": "India",
+    "current_ctc_lpa": 24,
+    "current_title": "Software Developer | AI Engineer",
+    "email": "dishugirase002@gmail.com",
+    "expected_ctc_lpa": 32,
+    "first_name": "Dishank",
+    "full_name": "Dishank Girase",
+    "github_url": "https://github.com/Dishank002",
+    "graduation_year": 2024,
+    "highest_education": "Bachelor of Technology - Computer Engineering",
+    "last_name": "Girase",
+    "linkedin_url": "https://www.linkedin.com/in/dishankgirase/",
+    "notice_period_days": 30,
+    "phone": "+91-9359850196",
+    "phone_country_code": "+91",
+    "portfolio_url": "https://portfoliobydishank.netlify.app/",
+    "serving_notice_period": false,
+    "skills": [
+      "Python",
+      "C#",
+      "JavaScript (ES6+)",
+      "SQL",
+      "Machine Learning",
+      "Deep Learning",
+      "Computer Vision",
+      "Object Detection",
+      "Instance Segmentation",
+      "NLP",
+      "Generative AI",
+      "Retrieval-Augmented Generation (RAG)",
+      "Prompt Engineering",
+      "Image Processing",
+      "PyTorch",
+      "OpenCV",
+      "Scikit-Learn",
+      "Pandas",
+      "NumPy",
+      "React.js",
+      "ASP.NET Core MVC",
+      "Entity Framework Core",
+      "SQL Server",
+      "MySQL",
+      "MongoDB",
+      "Git",
+      "REST APIs",
+      "Docker",
+      "Google Cloud Platform (GCP)",
+      "Agile/Scrum",
+      "Design Patterns",
+      "SOLID Principles",
+      "RAG",
+      "Vector Databases",
+      "Semantic Search",
+      "Embeddings",
+      "LLM Integration"
+    ],
+    "state": "Karnataka",
+    "summary": "Software Developer and AI Engineer with experience in enterprise application development, Computer Vision, Object Detection, Deep Learning, Retrieval-Augmented Generation (RAG), and AI-powered automation systems. Skilled in Python, C#, React.js, SQL, NLP, and Generative AI. Experienced in building scalable backend services, intelligent applications, computer vision solutions, and production-ready AI systems.",
+    "university": "R. C. Patel Institute of Technology, Shirpur",
+    "willing_to_relocate": true,
+    "work_authorization": "Authorized to work without sponsorship",
+    "years_of_experience": 2.8
+  },
+  "hr_qa": [
+    {
+      "answer": "30",
+      "question": "What is your notice period in days?"
+    },
+    {
+      "answer": "Yes",
+      "question": "Are you comfortable working from office or hybrid in Bengaluru?"
+    },
+    {
+      "answer": "No",
+      "question": "Do you require visa sponsorship?"
+    }
+  ],
+  "safety_limits": {
+    "daily_cap": 20,
+    "max_click_delay_sec": 3,
+    "max_delay_between_apps_sec": 20,
+    "max_modal_steps": 8,
+    "min_click_delay_sec": 1,
+    "min_delay_between_apps_sec": 8
+  },
+  "search_filters": {
+    "blacklist_companies": [
+      "Example Staffing Agency"
+    ],
+    "easy_apply_only": false,
+    "experience_level": "Mid-Senior",
+    "keywords": "Software Developer",
+    "locations": [
+      "Bengaluru",
+      "Pune",
+      "Mumbai",
+      "Hyderabad"
+    ],
+    "max_jobs_per_portal": 15,
+    "remote_only": false
+  }
+}

@@ -1,0 +1,6 @@
+2026/12/11-20:55:51.427 94c8 Reusing MANIFEST E:\New Folder\backend\storage\chrome_profile\Default\Local Storage\leveldb/MANIFEST-000001
+2026/12/11-20:55:51.432 94c8 Recovering log #3
+2026/12/11-20:55:51.448 94c8 Reusing old log E:\New Folder\backend\storage\chrome_profile\Default\Local Storage\leveldb/000003.log 
+2026/12/11-20:56:23.516 8a90 Level-0 table #5: started
+2026/12/11-20:56:23.520 8a90 Level-0 table #5: 137543 bytes OK
+2026/12/11-20:56:23.522 8a90 Delete type=0 #3

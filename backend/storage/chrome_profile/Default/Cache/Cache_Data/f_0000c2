@@ -1,0 +1,2354 @@
+(function () {
+  "use strict";
+
+  const STORAGE_KEY = "rupstech-chat-config";
+  const LEAD_KEY = "rupstech-chat-leads";
+  const METRICS_KEY = "rupstech-chat-metrics";
+  const EMAIL_QUEUE_KEY = "rupstech-chat-email-queue-v1";
+  const EMAIL_RETRY_INTERVAL_MS = 30000;
+  const MAX_EMAIL_RETRIES = 3;
+  let audioContext = null;
+  let attentionLoopId = null;
+  let emailRetryLoopId = null;
+  let isFlushingEmailQueue = false;
+  const transcript = [];
+  let activeLanguage = detectBrowserLanguage();
+  const languageOptions = [
+    { value: "auto", label: "Auto (Detect by user language)" },
+    { value: "en", label: "English" },
+    { value: "hi", label: "Hindi" },
+    { value: "te", label: "Telugu" },
+    { value: "ta", label: "Tamil" },
+    { value: "kn", label: "Kannada" },
+    { value: "ml", label: "Malayalam" },
+    { value: "mr", label: "Marathi" },
+    { value: "gu", label: "Gujarati" },
+    { value: "bn", label: "Bengali" },
+    { value: "pa", label: "Punjabi" },
+    { value: "or", label: "Odia" },
+    { value: "as", label: "Assamese" },
+    { value: "ur", label: "Urdu" },
+    { value: "ne", label: "Nepali" },
+    { value: "si", label: "Sinhala" },
+    { value: "ar", label: "Arabic" },
+    { value: "fa", label: "Persian (Farsi)" },
+    { value: "he", label: "Hebrew" },
+    { value: "tr", label: "Turkish" },
+    { value: "fr", label: "French" },
+    { value: "de", label: "German" },
+    { value: "es", label: "Spanish" },
+    { value: "pt", label: "Portuguese" },
+    { value: "it", label: "Italian" },
+    { value: "nl", label: "Dutch" },
+    { value: "sv", label: "Swedish" },
+    { value: "no", label: "Norwegian" },
+    { value: "da", label: "Danish" },
+    { value: "fi", label: "Finnish" },
+    { value: "pl", label: "Polish" },
+    { value: "cs", label: "Czech" },
+    { value: "sk", label: "Slovak" },
+    { value: "hu", label: "Hungarian" },
+    { value: "ro", label: "Romanian" },
+    { value: "bg", label: "Bulgarian" },
+    { value: "el", label: "Greek" },
+    { value: "uk", label: "Ukrainian" },
+    { value: "ru", label: "Russian" },
+    { value: "sr", label: "Serbian" },
+    { value: "hr", label: "Croatian" },
+    { value: "sl", label: "Slovenian" },
+    { value: "et", label: "Estonian" },
+    { value: "lv", label: "Latvian" },
+    { value: "lt", label: "Lithuanian" },
+    { value: "zh", label: "Chinese (Simplified/Traditional)" },
+    { value: "ja", label: "Japanese" },
+    { value: "ko", label: "Korean" },
+    { value: "th", label: "Thai" },
+    { value: "vi", label: "Vietnamese" },
+    { value: "id", label: "Indonesian" },
+    { value: "ms", label: "Malay" },
+    { value: "tl", label: "Filipino (Tagalog)" },
+    { value: "sw", label: "Swahili" },
+    { value: "am", label: "Amharic" },
+    { value: "zu", label: "Zulu" },
+    { value: "af", label: "Afrikaans" },
+    { value: "ha", label: "Hausa" },
+    { value: "yo", label: "Yoruba" },
+    { value: "ig", label: "Igbo" },
+    { value: "so", label: "Somali" },
+    { value: "ca", label: "Catalan" },
+    { value: "eu", label: "Basque" },
+    { value: "gl", label: "Galician" },
+    { value: "is", label: "Icelandic" },
+    { value: "ga", label: "Irish" },
+    { value: "mt", label: "Maltese" },
+    { value: "sq", label: "Albanian" },
+    { value: "mk", label: "Macedonian" },
+    { value: "hy", label: "Armenian" },
+    { value: "ka", label: "Georgian" },
+    { value: "kk", label: "Kazakh" },
+    { value: "uz", label: "Uzbek" }
+  ];
+
+  const company = {
+    name: "RupsTech",
+    phone: "+91 9986963082",
+    emails: ["info@rupstech.com", "subbareddy.m@rupstech.com"],
+    whatsapp: "919986963082",
+    website: "https://www.rupstech.com"
+  };
+
+  const services = [
+    { id: "web", title: "Web & Mobile App Development", summary: "Premium websites, portals, business dashboards, and mobile-first digital products.", points: ["Responsive UI/UX", "Custom development", "High-conversion journeys"] },
+    { id: "ai", title: "AI & ML Solutions", summary: "AI assistants, workflow automation, recommendations, prediction systems, and business copilots.", points: ["AI automation", "Custom copilots", "Enterprise workflows"] },
+    { id: "cloud", title: "Cloud & DevOps Services", summary: "Reliable deployments, CI/CD pipelines, monitoring, scaling, and production hardening.", points: ["Cloud migration", "CI/CD", "Performance reliability"] },
+    { id: "health", title: "Healthcare Software", summary: "Hospital, clinic, laboratory, dental, eye-care, and patient management solutions.", points: ["Patient workflows", "Billing", "Reports"] },
+    { id: "erp", title: "ERP & Education Platforms", summary: "ERP systems for colleges, universities, education management, CMS, and LMS platforms.", points: ["Campus operations", "Learning systems", "Admin automation"] },
+    { id: "automation", title: "Automation & Monitoring", summary: "Automation, tracking, surveillance, IoT, smart security, and monitoring systems.", points: ["Live monitoring", "Sensors", "Analytics"] },
+    { id: "crm-business", title: "CRM & Business Platforms", summary: "CRM systems, lead workflows, customer operations, reporting, and business automation.", points: ["Lead pipelines", "Customer data", "Process automation"] },
+    { id: "seo-marketing", title: "SEO & Marketing Automation", summary: "SEO platforms, ranking intelligence, digital growth workflows, and marketing automation systems.", points: ["SEO automation", "Visibility tracking", "Growth dashboards"] }
+  ];
+
+  const products = [
+    { id: "hms", title: "HMS Platform", summary: "Hospital management with patient records, billing, appointments, and reporting." },
+    { id: "seo", title: "SEO Tool", summary: "SEO audits, ranking intelligence, keyword visibility, and marketing automation." },
+    { id: "crm", title: "CRM Suite", summary: "Lead management, customer follow-up, and sales operations visibility." },
+    { id: "autocut", title: "AutoCut Pro", summary: "Automation support for cutting and industrial precision workflows." },
+    { id: "education", title: "Education System", summary: "Smart education management for institutions, classes, resources, and reporting." },
+    { id: "security", title: "SecureHome AI", summary: "AI-enabled smart security, alerts, monitoring, and controlled access." },
+    { id: "laboratory", title: "Laboratory", summary: "Digital lab operations, sample handling, reporting, and billing workflows." },
+    { id: "loan", title: "Loan Management", summary: "Loan tracking, repayment workflows, finance operations, and customer records." },
+    { id: "college", title: "College ERP", summary: "Institution ERP for students, attendance, exams, administration, and reporting." },
+    { id: "lms", title: "CMS & LMS", summary: "Learning and content platforms for institutions, training, and digital education delivery." },
+    { id: "monitoring", title: "Monitoring System", summary: "Real-time monitoring, alerts, dashboards, and operational tracking solutions." },
+    { id: "whatsapp-auto", title: "WhatsApp Automator", summary: "Business messaging automation, customer engagement, and workflow notifications." },
+    { id: "fms", title: "FMS", summary: "Facility management, maintenance tracking, operational oversight, and reporting." },
+    { id: "rfx", title: "RFX360", summary: "Procurement, vendor workflows, RFx management, and enterprise sourcing operations." }
+  ];
+
+  const productHighlights = {
+    hms: ["Patient registration and appointment workflow", "Billing, reporting, and hospital operations visibility", "Can be customized for hospitals, clinics, and diagnostics"],
+    seo: ["SEO audits and keyword visibility tracking", "Marketing reporting and optimization workflows", "Useful for growth teams that want measurable discoverability"],
+    crm: ["Centralized lead follow-up and pipeline visibility", "Sales activity tracking and workflow consistency", "Helps reduce missed opportunities and delayed responses"],
+    autocut: ["Automation support for precision industrial workflows", "Operational efficiency and process control visibility", "Can align with specialized manufacturing requirements"],
+    education: ["Student, class, and academic administration support", "Reporting and operational control for institutions", "Flexible for schools, colleges, and training organizations"],
+    security: ["Smart alerts and monitoring-driven visibility", "Controlled access and event-based response support", "Designed for safer and more informed operations"],
+    laboratory: ["Sample, reporting, and billing workflow support", "Operational accuracy and lab record visibility", "Useful for structured laboratory process management"],
+    loan: ["Loan tracking and repayment workflow support", "Customer records and finance operations visibility", "Can support lenders needing more organized collections and reporting"],
+    college: ["Admissions, attendance, and examination workflows", "Administrative reporting and campus operation visibility", "Suitable for institutions needing centralized ERP control"],
+    lms: ["Content and learning delivery workflows", "Training, academic, and resource management support", "Can be adapted for institutions and corporate learning"],
+    monitoring: ["Real-time alerts and dashboard visibility", "Operational event tracking and reporting", "Useful where fast monitoring and action are important"],
+    "whatsapp-auto": ["Customer messaging automation and reminders", "Lead engagement and notification workflows", "Improves communication speed and consistency"],
+    fms: ["Facility workflow and maintenance tracking", "Operational oversight and reporting support", "Useful for teams managing distributed assets and service requests"],
+    rfx: ["Vendor and RFx workflow management", "Procurement visibility and sourcing process support", "Designed for more organized enterprise procurement handling"]
+  };
+
+  const productQuestionPrompts = [
+    { label: "HMS Features", question: "What features are included in the HMS Platform?" },
+    { label: "SEO Benefits", question: "How does the SEO Tool help businesses grow?" },
+    { label: "CRM Workflow", question: "How does the CRM Suite improve sales follow-up?" },
+    { label: "Education ERP", question: "What can the Education System manage?" },
+    { label: "SecureHome AI", question: "How does SecureHome AI improve security?" },
+    { label: "Loan Management", question: "What does the Loan Management product handle?" },
+    { label: "College ERP", question: "What modules are available in College ERP?" },
+    { label: "WhatsApp Automator", question: "How can WhatsApp Automator support customer engagement?" }
+  ];
+
+  const guidedAnswers = [
+    {
+      match: ["what does rupstech do", "what do you do", "what does your company do", "tell me about rupstech"],
+      answer: "RupsTech builds business technology solutions including websites, mobile apps, AI assistants, CRM systems, ERP platforms, healthcare software, automation systems, cloud services, and custom digital products.\n\nWe support both product development and end-to-end business transformation.",
+      meta: "Company capability overview"
+    },
+    {
+      match: ["who are you", "about rupstech", "about your company", "company profile", "know more about rupstech"],
+      answer: "RupsTech is a technology company focused on product engineering, AI solutions, business platforms, healthcare systems, education platforms, cloud services, and custom software.\n\nWebsite: " + company.website + "\nSupport: " + company.phone + "\nEmail: " + company.emails[0],
+      meta: "Company overview"
+    },
+    {
+      match: ["do you build websites", "website development", "web development", "need a website"],
+      answer: "Yes. RupsTech builds premium websites, landing pages, portals, dashboards, and live chatbot experiences.\n\nWe can help with design, development, deployment, conversion-focused UX, and ongoing improvements.",
+      meta: "Website services"
+    },
+    {
+      match: ["do you build mobile apps", "mobile app", "app development", "android app", "ios app"],
+      answer: "Yes. We build mobile applications and web platforms tailored to business workflows, customer experiences, internal operations, and digital products.",
+      meta: "Mobile app services"
+    },
+    {
+      match: ["ai solutions", "do you do ai", "artificial intelligence", "machine learning", "chatbot", "automation"],
+      answer: "Yes. RupsTech provides AI assistants, business automation, recommendation systems, monitoring solutions, workflow intelligence, and custom AI integrations for websites and internal platforms.",
+      meta: "AI solutions"
+    },
+    {
+      match: ["crm", "customer relationship", "lead management"],
+      answer: "RupsTech offers CRM solutions for lead tracking, customer follow-up, sales process visibility, reporting, and business automation.\n\nIf you want, I can also show the product list or help you book a demo.",
+      meta: "CRM offering"
+    },
+    {
+      match: ["hospital", "hms", "clinic", "healthcare software", "medical software", "laboratory"],
+      answer: "RupsTech provides healthcare technology solutions such as HMS platforms, clinic systems, laboratory systems, dental systems, and patient management workflows with billing and reporting support.",
+      meta: "Healthcare solutions"
+    },
+    {
+      match: ["education", "college erp", "lms", "cms", "school software"],
+      answer: "We provide education platforms including ERP systems for institutions, education management software, CMS and LMS solutions, administrative tools, and reporting systems.",
+      meta: "Education solutions"
+    },
+    {
+      match: ["price", "pricing", "cost", "quotation", "quote"],
+      answer: "Pricing depends on project scope, complexity, features, integrations, design level, and delivery speed.\n\nThe fastest way to get an accurate estimate is to share your requirement or book a demo.",
+      meta: "Pricing guidance"
+    },
+    {
+      match: ["support", "contact", "phone", "email", "whatsapp"],
+      answer: "You can reach RupsTech directly here:\n\nSupport mobile: " + company.phone + "\nPrimary email: " + company.emails[0] + "\nLeadership email: " + company.emails[1] + "\nWebsite: " + company.website + "\nWhatsApp: https://wa.me/" + company.whatsapp,
+      meta: "Support details"
+    },
+    {
+      match: ["what features are included in the hms platform", "hms features", "hospital management features"],
+      answer: "The HMS Platform can cover patient registration, appointments, EMR or patient history, billing, pharmacy coordination, laboratory workflow, reporting, and operational dashboards.\n\nRupsTech can also customize the HMS around your hospital, clinic, or diagnostic workflow.",
+      meta: "HMS platform details"
+    },
+    {
+      match: ["how does the seo tool help businesses grow", "seo tool benefits", "seo product details"],
+      answer: "The SEO Tool helps businesses with SEO audits, ranking visibility, keyword tracking, reporting, and optimization workflows.\n\nIt is useful for teams that want better discoverability, clearer SEO reporting, and more structured digital growth actions.",
+      meta: "SEO tool details"
+    },
+    {
+      match: ["how does the crm suite improve sales follow-up", "crm suite features", "crm workflow"],
+      answer: "The CRM Suite helps businesses centralize leads, assign follow-up actions, track pipeline movement, monitor sales activity, and improve response consistency.\n\nIt is designed to reduce missed leads and improve sales visibility.",
+      meta: "CRM suite details"
+    },
+    {
+      match: ["what can the education system manage", "education system features", "education platform details"],
+      answer: "The Education System can support student records, classes, attendance, academic administration, fee workflows, reporting, and digital communication needs.\n\nIt can be tailored for schools, colleges, institutes, and training organizations.",
+      meta: "Education system details"
+    },
+    {
+      match: ["how does securehome ai improve security", "securehome ai features", "security product details"],
+      answer: "SecureHome AI can support smart monitoring, alerts, controlled access, surveillance workflows, and event-based notifications.\n\nIt is meant for organizations that want better visibility, faster alerts, and more intelligent security operations.",
+      meta: "SecureHome AI details"
+    },
+    {
+      match: ["what does the loan management product handle", "loan management features", "loan software details"],
+      answer: "The Loan Management product can support customer profiles, repayment workflows, loan tracking, records management, reminders, and operational reporting.\n\nIt can be adapted for lending teams that need more structured finance operations.",
+      meta: "Loan management details"
+    },
+    {
+      match: ["what modules are available in college erp", "college erp modules", "college erp features"],
+      answer: "College ERP can cover admissions, student records, attendance, examinations, administration, fee operations, reporting, and campus workflow visibility.\n\nRupsTech can extend it based on institution structure and reporting needs.",
+      meta: "College ERP details"
+    },
+    {
+      match: ["how can whatsapp automator support customer engagement", "whatsapp automator features", "whatsapp automator details"],
+      answer: "WhatsApp Automator can help with customer notifications, lead engagement, follow-up automation, reminders, and workflow-triggered messaging.\n\nIt is useful for businesses that want faster communication and better customer response flow.",
+      meta: "WhatsApp Automator details"
+    },
+    {
+      match: ["what makes rupstech different", "how are you different", "difference between rupstech and others"],
+      answer: "RupsTech stands out by combining design, engineering, business understanding, and AI capability in one delivery team.\n\nInstead of offering generic builds, we focus on customized solutions, practical workflows, and long-term business value.",
+      meta: "Differentiation"
+    },
+    {
+      match: ["what is included after project delivery", "what support do you provide after launch", "after launch services"],
+      answer: "After delivery, RupsTech can support issue resolution, monitoring, enhancements, feature expansion, training, maintenance, and roadmap-based improvements depending on the engagement model.",
+      meta: "Post-launch support"
+    },
+    {
+      match: ["can you build for my industry", "is this suitable for my business", "business fit"],
+      answer: "Yes. RupsTech solutions are customized around business type, workflow, reporting, users, approvals, integrations, and growth goals.\n\nIf you tell me your industry and requirement, I can suggest the best-fit product or service path.",
+      meta: "Business fit"
+    },
+    {
+      match: ["can i get a demo for a product", "product demo", "show me a demo"],
+      answer: "Yes. We can arrange a tailored product demo based on your business use case.\n\nShare the product you are interested in and your requirement, and RupsTech can schedule a walkthrough.",
+      meta: "Product demo"
+    },
+    {
+      match: ["what integrations are possible", "which integrations can you support", "integration options"],
+      answer: "RupsTech can support integrations with internal software, APIs, payment systems, communication tools, reporting platforms, WhatsApp workflows, and third-party business systems depending on your requirement.",
+      meta: "Integration options"
+    },
+    {
+      match: ["how do you handle customization", "customization process", "how flexible is your software"],
+      answer: "Customization is a core part of how RupsTech works. We tailor modules, roles, workflows, reports, dashboards, and integrations around the client’s actual process instead of forcing a fixed template.",
+      meta: "Customization process"
+    },
+    {
+      match: ["do you offer onboarding", "onboarding support", "implementation support"],
+      answer: "Yes. RupsTech can support implementation planning, onboarding assistance, user guidance, and transition support so teams adopt the product more smoothly.",
+      meta: "Onboarding support"
+    },
+    {
+      match: ["how secure are your products", "product security", "is your software secure"],
+      answer: "RupsTech approaches security through access control, secure workflows, API protection, controlled permissions, monitoring, and implementation best practices based on the project type and business environment.",
+      meta: "Product security"
+    },
+    {
+      match: ["demo", "book demo", "schedule demo", "consultation", "meeting"],
+      answer: "Yes, we can arrange a live demo or consultation.\n\nClick Book Demo below or share your requirement, business type, and preferred contact details so our team can reach out.",
+      meta: "Demo flow"
+    },
+    {
+      match: ["custom software", "software development", "tailored solution", "custom solution"],
+      answer: "Yes. RupsTech develops custom software tailored to your business workflow, reporting needs, integrations, and user experience goals.\n\nThat includes portals, dashboards, automation tools, ERP systems, AI products, and industry-specific applications.",
+      meta: "Custom software"
+    },
+    {
+      match: ["why choose rupstech", "why should i choose rupstech", "why choose you", "why your company"],
+      answer: "Clients choose RupsTech because we combine design, engineering, AI capability, business understanding, and custom solution delivery in one place.\n\nWe focus on practical outcomes, tailored development, long-term support, and solutions that can scale with your business.",
+      meta: "Why choose RupsTech"
+    },
+    {
+      match: ["industries", "which industries do you serve", "industries you work with", "domains you serve"],
+      answer: "RupsTech works across healthcare, education, enterprise operations, automation, CRM, finance, monitoring, digital platforms, AI products, and custom business software.\n\nIf you tell me your industry, I can suggest the most relevant solution areas.",
+      meta: "Industries served"
+    },
+    {
+      match: ["support after delivery", "maintenance", "post launch support", "after project support", "after delivery support"],
+      answer: "Yes. RupsTech can provide post-launch support, maintenance, updates, feature improvements, issue resolution, monitoring, and enhancement planning after delivery.",
+      meta: "Support model"
+    },
+    {
+      match: ["how long will it take", "timeline", "delivery time", "project duration", "how much time"],
+      answer: "The project timeline depends on scope, complexity, integrations, and review cycles.\n\nA focused website or chatbot can move faster, while ERP, CRM, healthcare, AI, and custom platforms usually need phased delivery. If you share your requirement, we can suggest a realistic timeline.",
+      meta: "Timeline guidance"
+    },
+    {
+      match: ["hosting", "deployment", "cloud", "server", "devops"],
+      answer: "Yes. RupsTech can help with hosting, cloud deployment, CI/CD, DevOps, production setup, monitoring, scaling, and go-live support for websites and software platforms.",
+      meta: "Deployment & hosting"
+    },
+    {
+      match: ["integration", "integrations", "connect with", "api integration", "third party"],
+      answer: "Yes. We can build custom integrations with third-party systems, APIs, internal tools, payment systems, communication tools, reporting systems, and business platforms depending on your workflow.",
+      meta: "Integrations"
+    },
+    {
+      match: ["security", "secure", "data safety", "privacy"],
+      answer: "Security is an important part of delivery. RupsTech can implement role-based access, secure workflows, protected APIs, monitoring, controlled access, and deployment best practices based on the project type.",
+      meta: "Security approach"
+    },
+    {
+      match: ["seo", "marketing automation", "rankings", "search engine optimization"],
+      answer: "Yes. RupsTech offers SEO tools, SEO automation, ranking visibility, analytics support, and marketing-focused digital systems to help businesses improve online growth and discoverability.",
+      meta: "SEO solutions"
+    },
+    {
+      match: ["whatsapp automation", "whatsapp bot", "whatsapp marketing", "whatsapp integration"],
+      answer: "Yes. RupsTech can help with WhatsApp automation, customer messaging workflows, notifications, engagement systems, and integration with your business process or lead flow.",
+      meta: "WhatsApp solutions"
+    },
+    {
+      match: ["erp", "business platform", "enterprise software", "management system"],
+      answer: "RupsTech develops ERP and management platforms for business operations, institutions, healthcare workflows, administration, reporting, and process automation.",
+      meta: "ERP solutions"
+    },
+    {
+      match: ["can you integrate with our system", "can you integrate", "existing system", "our software", "third party integration"],
+      answer: "Yes. RupsTech can integrate new solutions with your existing systems, APIs, third-party tools, internal software, reporting platforms, communication systems, and operational workflows.\n\nThe exact integration plan depends on your current stack and business process.",
+      meta: "Integration capability"
+    },
+    {
+      match: ["can you customize", "need customization", "customize for our business", "tailored for our company"],
+      answer: "Yes. Customization is one of our core strengths. We can tailor features, workflows, dashboards, reports, user roles, integrations, and design around your exact business requirement.",
+      meta: "Customization"
+    },
+    {
+      match: ["do you provide training", "user training", "team training", "implementation training"],
+      answer: "Yes. We can support onboarding, user guidance, implementation assistance, and transition support depending on the solution and project scope.",
+      meta: "Training & onboarding"
+    },
+    {
+      match: ["how do we start", "how to start", "next step", "what is the next step", "how can we proceed"],
+      answer: "The best next step is to share your requirement, use case, and business goal. From there, we can suggest the right solution path, timeline, and estimate.\n\nIf you are ready, click Book Demo and we will connect with you.",
+      meta: "Next step guidance"
+    },
+    {
+      match: ["do you work internationally", "international clients", "global clients", "outside india"],
+      answer: "Yes. RupsTech can work with businesses across regions depending on project scope, communication flow, and implementation requirements.\n\nIf you share your location and requirement, we can suggest the best next step.",
+      meta: "International delivery"
+    },
+    {
+      match: ["can you redesign our website", "website redesign", "improve our website", "modernize website"],
+      answer: "Yes. RupsTech can redesign and modernize existing websites to improve branding, trust, usability, conversion, performance, and customer engagement.",
+      meta: "Website redesign"
+    },
+    {
+      match: ["lead generation", "get more clients", "sales growth", "improve conversions"],
+      answer: "Yes. RupsTech can help with websites, chatbots, CRM workflows, automation, SEO systems, and conversion-focused digital experiences that support better lead generation and client acquisition.",
+      meta: "Lead generation support"
+    },
+    {
+      match: ["can you build for my business", "for my company", "for our business", "business solution"],
+      answer: "Yes. RupsTech builds business-focused software tailored to your workflow, users, operations, and growth goals.\n\nIf you tell me your business type and requirement, I can point you to the most relevant solution area.",
+      meta: "Business-fit solutions"
+    }
+  ];
+
+  const quickActions = [
+    { action: "services", label: "Services" },
+    { action: "products", label: "Products" },
+    { action: "support", label: "Support" },
+    { action: "pricing", label: "Pricing" },
+    { action: "demo", label: "Book Demo" }
+  ];
+
+  const smartPrompts = [
+    { label: "About RupsTech", question: "What does RupsTech do?" },
+    { label: "Why Choose Us", question: "Why should I choose RupsTech?" },
+    { label: "Industries", question: "Which industries do you serve?" },
+    { label: "Support Model", question: "Do you provide support after delivery?" },
+    { label: "Custom Software", question: "Do you build custom software?" },
+    { label: "Integrations", question: "Can you integrate with our existing systems?" },
+    { label: "Security", question: "How secure are your products?" },
+    { label: "Onboarding", question: "Do you offer onboarding support?" },
+    { label: "Product Demo", question: "Can I get a demo for a product?" }
+  ];
+
+  const allQuestionPrompts = smartPrompts.concat(productQuestionPrompts);
+
+  const actionSelectOptions = [
+    { value: "", label: "Choose action" },
+    { value: "services", label: "Services" },
+    { value: "products", label: "Products" },
+    { value: "support", label: "Support" },
+    { value: "pricing", label: "Pricing" },
+    { value: "demo", label: "Book Demo" }
+  ];
+
+  const config = loadConfig();
+  const metrics = loadMetrics();
+  activeLanguage = resolveConversationLanguage("");
+
+  renderUI();
+  bindUI();
+  showWelcomeSequence();
+
+  function renderUI() {
+    document.body.insertAdjacentHTML("beforeend", `
+      <div class="rt-root">
+        <button class="rt-wa" id="rt-wa" type="button" aria-label="Open WhatsApp chat">WA</button>
+
+        <button class="rt-launcher" id="rt-launcher" type="button" aria-label="Open live chat">
+          <span class="rt-launcher-orbit"></span>
+          <span class="rt-launcher-ping"></span>
+          <span class="rt-launcher-copy">
+            <strong>RupsTech Live</strong>
+            <small>Tap here for instant help</small>
+          </span>
+          <span class="rt-launcher-badge">Live</span>
+        </button>
+
+        <section class="rt-panel" id="rt-panel" aria-label="RupsTech live chatbot">
+          <header class="rt-header">
+            <div class="rt-header-copy">
+              <div class="rt-header-topline">
+                <div class="rt-kicker">RupsTech Live</div>
+                <div class="rt-header-language" id="rt-language-note">Reply language: ${escapeHtml(getLanguageLabel(activeLanguage))}</div>
+              </div>
+            </div>
+            <div class="rt-header-actions">
+              <div class="rt-mini-stats" id="rt-mini-stats">
+                <span><strong id="rt-helped-count">${metrics.helpedCount}</strong> helped</span>
+                <span><strong id="rt-lead-count">${metrics.leadCount}</strong> leads</span>
+              </div>
+              <button class="rt-icon" id="rt-settings-toggle" type="button" aria-label="Open AI settings">AI</button>
+              <button class="rt-icon" id="rt-close" type="button" aria-label="Close chat">X</button>
+            </div>
+          </header>
+
+          <section class="rt-settings" id="rt-settings">
+            <label class="rt-label" for="rt-api-key">OpenAI API key</label>
+            <input id="rt-api-key" class="rt-input" type="password" placeholder="sk-..." value="${escapeAttr(config.apiKey)}">
+            <label class="rt-label" for="rt-ai-endpoint">AI endpoint URL (recommended)</label>
+            <input id="rt-ai-endpoint" class="rt-input" type="text" placeholder="http://localhost:8787/api/chat-ai" value="${escapeAttr(config.aiEndpoint)}">
+            <label class="rt-label" for="rt-ai-model">AI model</label>
+            <input id="rt-ai-model" class="rt-input" type="text" placeholder="gpt-4o-mini" value="${escapeAttr(config.aiModel)}">
+            <label class="rt-label" for="rt-language-select-settings">Reply language mode</label>
+            <select id="rt-language-select-settings" class="rt-input rt-select">${buildLanguageOptions(config.languagePreference)}</select>
+            <label class="rt-label" for="rt-email-endpoint">Email endpoint URL</label>
+            <input id="rt-email-endpoint" class="rt-input" type="text" placeholder="http://localhost:8787/api/chat-email" value="${escapeAttr(config.emailEndpoint)}">
+            <label class="rt-label" for="rt-notify-email">Notify email</label>
+            <input id="rt-notify-email" class="rt-input" type="email" placeholder="info@rupstech.com" value="${escapeAttr(config.notifyEmail)}">
+            <label class="rt-label" for="rt-emailjs-service">EmailJS service ID</label>
+            <input id="rt-emailjs-service" class="rt-input" type="text" placeholder="service_xxxxxxx" value="${escapeAttr(config.emailjsServiceId)}">
+            <label class="rt-label" for="rt-emailjs-team-template">EmailJS team template ID</label>
+            <input id="rt-emailjs-team-template" class="rt-input" type="text" placeholder="template_team" value="${escapeAttr(config.emailjsTeamTemplateId)}">
+            <label class="rt-label" for="rt-emailjs-client-template">EmailJS client template ID</label>
+            <input id="rt-emailjs-client-template" class="rt-input" type="text" placeholder="template_client" value="${escapeAttr(config.emailjsClientTemplateId)}">
+            <label class="rt-label" for="rt-emailjs-public-key">EmailJS public key</label>
+            <input id="rt-emailjs-public-key" class="rt-input" type="text" placeholder="public key" value="${escapeAttr(config.emailjsPublicKey)}">
+            <label class="rt-label" for="rt-emailjs-private-key">EmailJS private key (optional)</label>
+            <input id="rt-emailjs-private-key" class="rt-input" type="password" placeholder="optional private key" value="${escapeAttr(config.emailjsPrivateKey)}">
+            <div class="rt-settings-note" id="rt-settings-status">${escapeHtml(getAIStatusText() + ". " + getEmailStatusText())}. For a static website, EmailJS is the fastest real email option for sending transcripts to your team and the client, and a custom AI endpoint is the most reliable option for live AI replies.</div>
+            <div class="rt-settings-preview">
+              <div class="rt-settings-preview-title">Email content preview</div>
+              <div class="rt-settings-preview-card">
+                <strong>Internal team email</strong>
+                <span>Includes client name, phone, email, company, requirement, selected language, summary, and full transcript.</span>
+              </div>
+              <div class="rt-settings-preview-card">
+                <strong>Client email</strong>
+                <span>Includes a polite summary of what the client asked for, what RupsTech answered, and direct support details.</span>
+              </div>
+            </div>
+            <div class="rt-settings-actions">
+              <button class="rt-btn rt-btn-secondary" id="rt-save-settings" type="button">Save</button>
+              <button class="rt-btn rt-btn-secondary" id="rt-clear-settings" type="button">Clear</button>
+            </div>
+            <div class="rt-settings-actions">
+              <button class="rt-btn rt-btn-secondary" id="rt-test-ai" type="button">Test AI</button>
+              <button class="rt-btn rt-btn-secondary" id="rt-test-email" type="button">Test Email</button>
+            </div>
+          </section>
+
+          <div class="rt-smart-prompts-wrap">
+            <div class="rt-smart-head">
+            </div>
+            <div class="rt-language-tools">
+              <button class="rt-language-toggle" id="rt-language-toggle" type="button" aria-expanded="false">All International Languages</button>
+              <div class="rt-language-list-wrap" id="rt-language-list-wrap">
+                <div class="rt-language-list-title">Tap a language to lock reply language</div>
+                <div class="rt-language-list" id="rt-language-list">
+                  ${languageOptions.map(function (item) {
+                    return '<button class="rt-language-chip' + (item.value === (config.languagePreference || "auto") ? ' is-active' : '') + '" type="button" data-lang="' + escapeAttr(item.value) + '">' + escapeHtml(item.label) + '</button>';
+                  }).join("")}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <section class="rt-focus" id="rt-focus">
+            <div class="rt-focus-label">Latest answer</div>
+            <div class="rt-focus-body" id="rt-focus-body">Choose Services, Products, Support, Pricing, Book Demo, or ask any question about RupsTech.</div>
+          </section>
+
+          <div class="rt-messages" id="rt-messages"></div>
+
+          <div class="rt-footer-tools">
+            <div class="rt-command-bar">
+              <label class="rt-command-field" for="rt-question-select">
+                <span>All questions</span>
+                <select id="rt-question-select" class="rt-select rt-command-select">${buildQuestionOptions(allQuestionPrompts)}</select>
+              </label>
+              <label class="rt-command-field" for="rt-language-select">
+                <span>Reply language</span>
+                <select id="rt-language-select" class="rt-select rt-command-select">${buildLanguageOptions(config.languagePreference)}</select>
+              </label>
+              <label class="rt-command-field" for="rt-action-select">
+                <span>Main action</span>
+                <select id="rt-action-select" class="rt-select rt-command-select">${buildSelectOptions(actionSelectOptions)}</select>
+              </label>
+              <label class="rt-command-field" for="rt-service-select">
+                <span>Services list</span>
+                <select id="rt-service-select" class="rt-select rt-command-select">${buildEntityOptions("Choose a service", services)}</select>
+              </label>
+              <label class="rt-command-field" for="rt-product-select">
+                <span>Products list</span>
+                <select id="rt-product-select" class="rt-select rt-command-select">${buildEntityOptions("Choose a product", products)}</select>
+              </label>
+            </div>
+          </div>
+
+          <form class="rt-lead" id="rt-lead">
+            <div class="rt-lead-title">Book a live consultation</div>
+            <div class="rt-grid">
+              <input class="rt-input" id="rt-name" placeholder="Your name" required>
+              <input class="rt-input" id="rt-phone" placeholder="Phone number" required>
+            </div>
+            <div class="rt-grid">
+              <input class="rt-input" id="rt-email" type="email" placeholder="Email address" required>
+              <input class="rt-input" id="rt-company" placeholder="Company / brand">
+            </div>
+            <textarea class="rt-input rt-area" id="rt-need" placeholder="Tell us what you need help with" required></textarea>
+            <button class="rt-btn rt-btn-primary" type="submit">Submit Lead</button>
+          </form>
+
+          <div class="rt-compose">
+            <input class="rt-input" id="rt-input" type="text" placeholder="Ask about services, products, support, pricing, or demo...">
+            <button class="rt-btn rt-btn-primary" id="rt-send" type="button">Send</button>
+          </div>
+        </section>
+      </div>
+
+      <style>
+        .rt-root,.rt-root *{box-sizing:border-box}
+        .rt-root{font-family:"Manrope","Segoe UI",sans-serif}
+        .rt-launcher,.rt-wa,.rt-panel,.rt-input,.rt-btn,.rt-icon,.rt-support-panel,.rt-support-row{box-shadow:0 18px 40px rgba(0,0,0,.18)}
+        .rt-launcher,.rt-wa{position:fixed;bottom:20px;z-index:60;border:0;cursor:pointer}
+        .rt-launcher{right:20px;display:flex;align-items:center;gap:14px;padding:14px 18px;border-radius:22px;background:linear-gradient(135deg,#a8cbff 0%,#78e1d6 50%,#5ed9cb 100%);color:#05111f;min-width:214px;transition:transform .22s ease,box-shadow .22s ease;overflow:visible}
+        .rt-launcher:hover{transform:translateY(-2px)}
+        .rt-launcher::before{content:"";position:absolute;inset:-2px;border-radius:24px;background:linear-gradient(135deg,rgba(255,255,255,.45),rgba(255,255,255,0) 38%,rgba(5,17,31,.08));z-index:-1;opacity:.85}
+        .rt-launcher::after{content:"";position:absolute;inset:auto 18px 8px 18px;height:14px;border-radius:999px;background:rgba(5,17,31,.12);filter:blur(12px);z-index:-2}
+        .rt-launcher.is-alerting{animation:rt-launcher-wiggle .85s ease,rt-launcher-flash 1s ease;box-shadow:0 0 0 4px rgba(94,217,203,.18),0 0 38px rgba(122,225,214,.28),0 18px 40px rgba(0,0,0,.24)}
+        .rt-launcher-orbit{position:absolute;inset:-12px;border-radius:32px;border:1px solid rgba(122,225,214,.22);opacity:0;pointer-events:none}
+        .rt-launcher.is-alerting .rt-launcher-orbit{animation:rt-orbit 1s ease}
+        .rt-launcher-copy{display:flex;flex-direction:column;align-items:flex-start;text-align:left}
+        .rt-launcher-copy strong{font:700 .98rem "Space Grotesk",sans-serif}
+        .rt-launcher-copy small{color:rgba(5,17,31,.76)}
+        .rt-launcher-ping{position:relative;width:14px;height:14px;border-radius:50%;background:#05111f;box-shadow:0 0 0 6px rgba(5,17,31,.12)}
+        .rt-launcher-ping::before{content:"";position:absolute;inset:-3px;border-radius:50%;background:rgba(255,255,255,.72);opacity:.45}
+        .rt-launcher-ping::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid rgba(5,17,31,.22);animation:rt-ping 1.8s infinite}
+        .rt-launcher-badge{margin-left:auto;display:inline-flex;align-items:center;padding:7px 10px;border-radius:999px;background:rgba(5,17,31,.12);color:#05111f;font-size:.72rem;font-weight:800;animation:rt-live-glow 1.9s infinite}
+        .rt-wa{left:20px;width:58px;height:58px;border-radius:18px;background:linear-gradient(135deg,#1bc87f,#77ebb2);color:#072315;font-weight:800}
+        .rt-panel{position:fixed;right:20px;bottom:92px;width:min(460px,calc(100vw - 28px));height:min(460px,calc(100vh - 110px));display:flex;flex-direction:column;overflow:hidden;border-radius:30px;background:
+          radial-gradient(circle at top right,rgba(94,217,203,.12),transparent 28%),
+          linear-gradient(180deg,rgba(7,18,31,.98),rgba(7,17,31,.96));border:1px solid rgba(149,194,255,.16);backdrop-filter:blur(22px);opacity:0;pointer-events:none;transform:translateY(20px) scale(.98);transition:opacity .22s ease,transform .22s ease;z-index:70}
+        .rt-panel::before{content:"";position:absolute;inset:0;border-radius:30px;padding:1px;background:linear-gradient(135deg,rgba(122,225,214,.24),rgba(149,194,255,.08),rgba(255,255,255,0));-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+        .rt-panel.open{opacity:1;pointer-events:auto;transform:none}
+        .rt-header{order:1;position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:18px;padding:14px 22px 12px;background:
+          linear-gradient(180deg,rgba(8,22,38,.98),rgba(11,28,47,.94));border-bottom:1px solid rgba(149,194,255,.1)}
+        .rt-header-topline{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+        .rt-kicker{color:#bdf8ee;font-size:.76rem;text-transform:uppercase;letter-spacing:.18em}
+        .rt-header-language{color:#7fa3c8;font-size:.78rem;white-space:nowrap}
+        .rt-header-actions{display:flex;align-items:flex-start;gap:8px;flex-shrink:0}
+        .rt-mini-stats{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin-right:4px}
+        .rt-mini-stats span{display:inline-flex;align-items:center;padding:7px 10px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid rgba(149,194,255,.08);color:#9fc3e7;font-size:.72rem;white-space:nowrap}
+        .rt-mini-stats strong{color:#f4fbff;font-size:.8rem;margin-right:4px}
+        .rt-icon,.rt-btn{border:0;cursor:pointer;font:inherit}
+        .rt-icon{width:40px;height:40px;border-radius:14px;background:rgba(255,255,255,.06);color:#eff8ff;flex-shrink:0}
+        .rt-topbar{order:2;padding:12px 22px 14px;border-bottom:1px solid rgba(149,194,255,.06);background:rgba(255,255,255,.015)}
+        .rt-support-panel{margin-top:12px;padding:0;border-radius:18px;background:linear-gradient(135deg,rgba(255,255,255,.04),rgba(255,255,255,.02));border:1px solid rgba(149,194,255,.1);overflow:hidden}
+        .rt-support-panel[open]{padding:0 12px 12px}
+        .rt-support-panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;cursor:pointer;list-style:none}
+        .rt-support-panel-head::-webkit-details-marker{display:none}
+        .rt-support-title{font:700 .92rem "Space Grotesk",sans-serif;color:#f4fbff}
+        .rt-support-status{display:inline-flex;align-items:center;padding:5px 9px;border-radius:999px;background:rgba(94,217,203,.1);border:1px solid rgba(94,217,203,.18);color:#bdf8ee;font-size:.72rem}
+        .rt-support-row{text-decoration:none;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:13px 14px;border-radius:14px;background:rgba(255,255,255,.025);border:1px solid rgba(149,194,255,.08);color:#eef7ff}
+        .rt-support-row + .rt-support-row{margin-top:8px}
+        .rt-support-key{display:block;color:#90b3d8;font-size:.68rem;text-transform:uppercase;letter-spacing:.16em;margin-bottom:5px}
+        .rt-support-row strong{display:block;font-size:.92rem;line-height:1.3;word-break:break-word;text-align:right;max-width:72%}
+        .rt-settings,.rt-lead{order:6;display:none;padding:14px 18px;border-top:1px solid rgba(149,194,255,.08);background:rgba(255,255,255,.025)}
+        .rt-settings.open,.rt-lead.open{display:grid;gap:10px}
+        .rt-panel.settings-open .rt-topbar,
+        .rt-panel.settings-open .rt-smart-prompts-wrap,
+        .rt-panel.settings-open .rt-footer-tools,
+        .rt-panel.settings-open .rt-messages,
+        .rt-panel.settings-open .rt-lead,
+        .rt-panel.settings-open .rt-compose{display:none}
+        .rt-panel.settings-open .rt-settings{display:grid;flex:1;overflow:auto;align-content:start;padding-bottom:28px}
+        .rt-label{color:#dceeff;font-size:.92rem}
+        .rt-settings-note{padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.03);border:1px solid rgba(149,194,255,.08);color:#9fc3e7;font-size:.78rem;line-height:1.55}
+        .rt-settings-preview{display:grid;gap:10px}
+        .rt-settings-preview-title{color:#8fb2d7;font-size:.76rem;text-transform:uppercase;letter-spacing:.14em}
+        .rt-settings-preview-card{padding:12px 14px;border-radius:14px;border:1px solid rgba(149,194,255,.1);background:rgba(255,255,255,.03);display:grid;gap:6px}
+        .rt-settings-preview-card strong{color:#eff8ff}
+        .rt-settings-preview-card span{color:#9fc3e7;font-size:.84rem;line-height:1.55}
+        .rt-settings-actions,.rt-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+        .rt-lead-title{font:700 .92rem "Space Grotesk",sans-serif;color:#eff8ff;margin-bottom:2px}
+        .rt-smart-prompts-wrap{order:3;padding:14px 22px 10px;border-bottom:0;background:linear-gradient(180deg,rgba(255,255,255,.018),rgba(255,255,255,.008))}
+        .rt-smart-head{display:block;margin-bottom:0}
+        .rt-question-panel{margin-top:10px;padding:12px;border-radius:18px;border:1px solid rgba(149,194,255,.08);background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,.015))}
+        .rt-language-picker{display:flex;align-items:center;gap:8px;color:#8fb2d7;font-size:.74rem;text-transform:uppercase;letter-spacing:.12em}
+        .rt-select{min-width:250px;border:1px solid rgba(149,194,255,.2);border-radius:12px;background:rgba(9,24,42,.95);color:#eaf5ff;padding:10px 12px;outline:none}
+        .rt-select:focus{border-color:rgba(79,209,197,.55)}
+        .rt-select option{color:#0a1830;background:#eff5ff;font-weight:700}
+        .rt-language-tools{display:none}
+        .rt-language-toggle{width:100%;padding:9px 12px;border-radius:12px;border:1px solid rgba(149,194,255,.18);background:rgba(255,255,255,.03);color:#cde6ff;font:700 .78rem "Manrope","Segoe UI",sans-serif;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;text-align:left}
+        .rt-language-toggle:hover{border-color:rgba(122,225,214,.35);color:#effcff}
+        .rt-language-list-wrap{margin-top:8px;padding:8px 10px;border-radius:14px;background:rgba(255,255,255,.02);border:1px solid rgba(149,194,255,.1);display:none}
+        .rt-language-list-wrap.open{display:block}
+        .rt-language-list-title{color:#8fb2d7;font-size:.72rem;text-transform:uppercase;letter-spacing:.14em;margin-bottom:8px}
+        .rt-language-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-height:150px;overflow:auto;scrollbar-width:thin;padding-right:4px}
+        .rt-language-list::-webkit-scrollbar{width:10px}
+        .rt-language-list::-webkit-scrollbar-track{background:rgba(255,255,255,.02);border-radius:999px}
+        .rt-language-list::-webkit-scrollbar-thumb{background:rgba(149,194,255,.35);border-radius:999px}
+        .rt-language-chip{padding:7px 9px;border-radius:10px;border:1px solid rgba(149,194,255,.18);background:rgba(255,255,255,.03);color:#cbe3fb;cursor:pointer;font:inherit;font-size:.74rem;transition:all .16s ease;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+        .rt-language-chip:hover{border-color:rgba(122,225,214,.38);color:#ecfcff;background:rgba(79,209,197,.09)}
+        .rt-language-chip.is-active{border-color:rgba(122,225,214,.55);background:rgba(79,209,197,.16);color:#e9fffb}
+        .rt-smart-prompts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-height:none;overflow:visible;padding:0}
+        .rt-smart-chip{width:100%;padding:9px 10px;border-radius:14px;border:1px dashed rgba(149,194,255,.18);background:rgba(255,255,255,.02);color:#9fc3e7;cursor:pointer;font:inherit;font-size:.8rem;transition:background .18s ease,border-color .18s ease;text-align:center}
+        .rt-smart-chip:hover{background:rgba(255,255,255,.05);border-color:rgba(122,225,214,.24)}
+        .rt-language-note{margin-top:8px;color:#7fa3c8;font-size:.76rem}
+        .rt-focus{display:none}
+        .rt-focus-label{color:#8fb2d7;font-size:.76rem;text-transform:uppercase;letter-spacing:.16em}
+        .rt-focus-body{margin-top:8px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.035);border:1px solid rgba(149,194,255,.1);color:#edf7ff;line-height:1.6;max-height:94px;overflow:auto;scrollbar-width:thin}
+        .rt-messages{order:5;flex:1;min-height:220px;overflow:auto;padding:14px 18px 92px;display:grid;gap:12px;background:
+          radial-gradient(circle at top,rgba(79,209,197,.055),transparent 28%),
+          linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,0));scrollbar-width:thin}
+        .rt-message{display:flex;gap:10px;align-items:flex-end}
+        .rt-message.user{justify-content:flex-end}
+        .rt-avatar{width:36px;height:36px;border-radius:13px;display:grid;place-items:center;font-size:.8rem;font-weight:800;flex-shrink:0}
+        .rt-avatar.bot{background:linear-gradient(135deg,rgba(105,167,255,.3),rgba(79,209,197,.3));color:#eff8ff}
+        .rt-avatar.user{background:rgba(255,255,255,.08);color:#eff8ff}
+        .rt-bubble{max-width:84%;padding:14px 16px;border-radius:20px;border:1px solid rgba(149,194,255,.1);background:rgba(255,255,255,.04);color:#e7f3ff;line-height:1.66;white-space:pre-wrap}
+        .rt-message.user .rt-bubble{background:linear-gradient(135deg,rgba(105,167,255,.26),rgba(79,209,197,.18))}
+        .rt-bubble strong{color:#ffffff}
+        .rt-meta{margin-top:8px;color:#8eb0d5;font-size:.76rem}
+        .rt-card-grid{display:grid;gap:10px;margin-top:12px}
+        .rt-card{width:100%;text-align:left;padding:14px;border-radius:18px;border:1px solid rgba(149,194,255,.12);background:rgba(255,255,255,.04);color:#eef8ff;cursor:pointer}
+        .rt-card strong{display:block;margin-bottom:4px}
+        .rt-card span{display:block;color:#9eb8d6;font-size:.92rem;line-height:1.55}
+        .rt-footer-tools{order:4;position:static;z-index:3;padding:0 22px 16px;border-top:0;background:linear-gradient(180deg,rgba(9,20,35,.96),rgba(7,17,31,.99))}
+        .rt-command-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+        .rt-command-field{display:grid;gap:6px}
+        .rt-command-field span{color:#d8eeff;font-size:.76rem;letter-spacing:.08em;text-transform:uppercase}
+        .rt-command-select{min-width:0;width:100%;padding:11px 12px;border-radius:14px;background:rgba(255,255,255,.04);border-color:rgba(149,194,255,.16)}
+        .rt-compose{order:7;position:sticky;bottom:0;z-index:4;display:flex;gap:12px;padding:16px 22px 20px;border-top:1px solid rgba(149,194,255,.08);background:linear-gradient(180deg,rgba(8,18,31,.94),rgba(5,13,23,.99))}
+        .rt-input{width:100%;border:1px solid rgba(149,194,255,.14);border-radius:16px;background:rgba(255,255,255,.05);color:#ecf7ff;padding:13px 14px;outline:none}
+        .rt-input::placeholder{color:#86a6c9}
+        .rt-input:focus{border-color:rgba(79,209,197,.5)}
+        .rt-area{min-height:96px;resize:vertical}
+        .rt-btn{padding:13px 16px;border-radius:16px;font-weight:700}
+        .rt-btn-primary{background:linear-gradient(135deg,#74b0ff,#4fd1c5);color:#05111f}
+        .rt-btn-secondary{background:rgba(255,255,255,.06);color:#eaf4ff}
+        .rt-messages::-webkit-scrollbar,.rt-focus-body::-webkit-scrollbar{width:10px}
+        .rt-messages::-webkit-scrollbar-track,.rt-focus-body::-webkit-scrollbar-track{background:rgba(255,255,255,.02);border-radius:999px}
+        .rt-messages::-webkit-scrollbar-thumb,.rt-focus-body::-webkit-scrollbar-thumb{background:rgba(149,194,255,.35);border-radius:999px}
+        @keyframes rt-ping{
+          0%{transform:scale(.85);opacity:.8}
+          70%{transform:scale(1.45);opacity:0}
+          100%{opacity:0}
+        }
+        @keyframes rt-orbit{
+          0%{transform:scale(.9);opacity:.7}
+          100%{transform:scale(1.14);opacity:0}
+        }
+        @keyframes rt-launcher-wiggle{
+          0%,100%{transform:translateY(0) rotate(0deg)}
+          20%{transform:translateY(-2px) rotate(-2deg)}
+          40%{transform:translateY(0) rotate(2deg)}
+          60%{transform:translateY(-1px) rotate(-1deg)}
+          80%{transform:translateY(0) rotate(1deg)}
+        }
+        @keyframes rt-launcher-flash{
+          0%{filter:brightness(1)}
+          45%{filter:brightness(1.08)}
+          100%{filter:brightness(1)}
+        }
+        @keyframes rt-live-glow{
+          0%,100%{box-shadow:0 0 0 0 rgba(5,17,31,.08)}
+          50%{box-shadow:0 0 0 6px rgba(5,17,31,.03)}
+        }
+        @media (max-width:640px){
+          .rt-panel{left:12px;right:12px;bottom:86px;width:auto;height:min(82vh,760px)}
+          .rt-launcher{right:12px;bottom:12px;min-width:176px}
+          .rt-wa{left:12px;bottom:12px}
+          .rt-compose,.rt-grid,.rt-settings-actions{display:grid;grid-template-columns:1fr}
+          .rt-bubble{max-width:90%}
+          .rt-title{font-size:1.08rem}
+          .rt-mini-stats{display:none}
+          .rt-header-topline{align-items:flex-start}
+          .rt-header-language{white-space:normal}
+          .rt-footer-tools{padding:0 18px 12px}
+          .rt-smart-prompts-wrap{padding:10px 18px 8px}
+          .rt-smart-head{display:block}
+          .rt-language-picker{margin-top:8px}
+          .rt-select{width:100%;min-width:0}
+          .rt-smart-prompts{grid-template-columns:repeat(2,minmax(0,1fr))}
+          .rt-command-bar{grid-template-columns:1fr 1fr}
+          .rt-language-list{grid-template-columns:repeat(2,minmax(0,1fr));max-height:140px}
+          .rt-support-panel-head,.rt-support-row{display:block}
+          .rt-support-row strong{text-align:left;max-width:none}
+          .rt-launcher-badge{display:none}
+        }
+      </style>
+    `);
+  }
+
+  function bindUI() {
+    const panel = document.getElementById("rt-panel");
+    const launcher = document.getElementById("rt-launcher");
+    const input = document.getElementById("rt-input");
+    const settings = document.getElementById("rt-settings");
+    const lead = document.getElementById("rt-lead");
+    const languageSelect = document.getElementById("rt-language-select");
+    const languageSettingsSelect = document.getElementById("rt-language-select-settings");
+    const languageToggle = document.getElementById("rt-language-toggle");
+    const languageListWrap = document.getElementById("rt-language-list-wrap");
+
+    launcher.addEventListener("click", function () {
+      unlockSound();
+      panel.classList.add("open");
+      setSettingsOpen(false);
+      launcher.classList.remove("is-alerting");
+      input.focus();
+    });
+
+    document.getElementById("rt-close").addEventListener("click", function () {
+      setSettingsOpen(false);
+      panel.classList.remove("open");
+    });
+
+    document.getElementById("rt-wa").addEventListener("click", function () {
+      unlockSound();
+      window.open("https://wa.me/" + company.whatsapp, "_blank", "noopener");
+    });
+
+    const heroLaunch = document.getElementById("launch-chat");
+    const heroSettings = document.getElementById("open-settings");
+
+    if (heroLaunch) {
+      heroLaunch.addEventListener("click", function () {
+        unlockSound();
+        panel.classList.add("open");
+        setSettingsOpen(false);
+        launcher.classList.remove("is-alerting");
+        input.focus();
+      });
+    }
+
+    if (heroSettings) {
+      heroSettings.addEventListener("click", function () {
+        unlockSound();
+        panel.classList.add("open");
+        launcher.classList.remove("is-alerting");
+        setSettingsOpen(true);
+      });
+    }
+
+    document.getElementById("rt-settings-toggle").addEventListener("click", function () {
+      unlockSound();
+      setSettingsOpen(!panel.classList.contains("settings-open"));
+      if (panel.classList.contains("settings-open")) {
+        settings.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }
+    });
+
+    languageToggle.addEventListener("click", function () {
+      const isOpen = languageListWrap.classList.toggle("open");
+      languageToggle.setAttribute("aria-expanded", isOpen ? "true" : "false");
+      languageToggle.textContent = isOpen ? "Hide International Languages" : "All International Languages";
+    });
+
+    languageSelect.addEventListener("change", function (event) {
+      config.languagePreference = event.target.value;
+      languageSettingsSelect.value = event.target.value;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+      activeLanguage = resolveConversationLanguage("");
+      updateLanguageIndicator();
+      refreshConfigStatus();
+      setBanner(config.languagePreference === "auto" ? "Reply language switched to automatic detection." : "Reply language locked to " + getLanguageLabel(config.languagePreference) + ".");
+    });
+
+    languageSettingsSelect.addEventListener("change", function (event) {
+      config.languagePreference = event.target.value;
+      languageSelect.value = event.target.value;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+      activeLanguage = resolveConversationLanguage("");
+      updateLanguageIndicator();
+      updateLanguageChipSelection();
+      refreshConfigStatus();
+    });
+
+    document.getElementById("rt-save-settings").addEventListener("click", function () {
+      config.apiKey = document.getElementById("rt-api-key").value.trim();
+      config.aiEndpoint = document.getElementById("rt-ai-endpoint").value.trim();
+      config.aiModel = document.getElementById("rt-ai-model").value.trim() || "gpt-4o-mini";
+      config.languagePreference = document.getElementById("rt-language-select-settings").value.trim() || "auto";
+      config.emailEndpoint = document.getElementById("rt-email-endpoint").value.trim();
+      config.notifyEmail = document.getElementById("rt-notify-email").value.trim();
+      config.emailjsServiceId = document.getElementById("rt-emailjs-service").value.trim();
+      config.emailjsTeamTemplateId = document.getElementById("rt-emailjs-team-template").value.trim();
+      config.emailjsClientTemplateId = document.getElementById("rt-emailjs-client-template").value.trim();
+      config.emailjsPublicKey = document.getElementById("rt-emailjs-public-key").value.trim();
+      config.emailjsPrivateKey = document.getElementById("rt-emailjs-private-key").value.trim();
+      languageSelect.value = config.languagePreference;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+      activeLanguage = resolveConversationLanguage("");
+      updateLanguageIndicator();
+      updateLanguageChipSelection();
+      refreshConfigStatus();
+      setBanner(config.apiKey ? "Live AI mode is enabled. Email delivery settings saved." : "Guided live mode active. Email delivery settings saved.");
+    });
+
+    document.getElementById("rt-clear-settings").addEventListener("click", function () {
+      document.getElementById("rt-api-key").value = "";
+      document.getElementById("rt-ai-endpoint").value = "";
+      document.getElementById("rt-ai-model").value = "gpt-4o-mini";
+      document.getElementById("rt-language-select-settings").value = "auto";
+      document.getElementById("rt-language-select").value = "auto";
+      document.getElementById("rt-email-endpoint").value = "";
+      document.getElementById("rt-notify-email").value = "";
+      document.getElementById("rt-emailjs-service").value = "";
+      document.getElementById("rt-emailjs-team-template").value = "";
+      document.getElementById("rt-emailjs-client-template").value = "";
+      document.getElementById("rt-emailjs-public-key").value = "";
+      document.getElementById("rt-emailjs-private-key").value = "";
+      config.apiKey = "";
+      config.aiEndpoint = "";
+      config.aiModel = "gpt-4o-mini";
+      config.languagePreference = "auto";
+      config.emailEndpoint = "";
+      config.notifyEmail = "";
+      config.emailjsServiceId = "";
+      config.emailjsTeamTemplateId = "";
+      config.emailjsClientTemplateId = "";
+      config.emailjsPublicKey = "";
+      config.emailjsPrivateKey = "";
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+      activeLanguage = resolveConversationLanguage("");
+      updateLanguageIndicator();
+      updateLanguageChipSelection();
+      refreshConfigStatus();
+      setBanner("Saved API key and email delivery settings cleared.");
+    });
+
+    document.getElementById("rt-test-ai").addEventListener("click", async function () {
+      await testAIConnection();
+    });
+
+    document.getElementById("rt-test-email").addEventListener("click", async function () {
+      await testEmailConnection();
+    });
+
+    document.getElementById("rt-language-list").addEventListener("click", function (event) {
+      const chip = event.target.closest("[data-lang]");
+      if (!chip) {
+        return;
+      }
+      const lang = chip.getAttribute("data-lang") || "auto";
+      config.languagePreference = lang;
+      languageSelect.value = lang;
+      languageSettingsSelect.value = lang;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+      activeLanguage = resolveConversationLanguage("");
+      updateLanguageIndicator();
+      updateLanguageChipSelection();
+      refreshConfigStatus();
+      setBanner(lang === "auto" ? "Reply language switched to Auto mode." : "Reply language locked to " + getLanguageLabel(lang) + ".");
+      languageListWrap.classList.remove("open");
+      languageToggle.setAttribute("aria-expanded", "false");
+      languageToggle.textContent = "All International Languages";
+    });
+
+    document.getElementById("rt-send").addEventListener("click", sendMessage);
+    input.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        sendMessage();
+      }
+    });
+
+    document.getElementById("rt-action-select").addEventListener("change", async function (event) {
+      const action = event.target.value;
+      if (!action) {
+        return;
+      }
+      await handlePrimaryAction(action);
+      event.target.value = "";
+    });
+
+    document.getElementById("rt-service-select").addEventListener("change", async function (event) {
+      const id = event.target.value;
+      if (!id) {
+        return;
+      }
+      await selectCard("service", id);
+      event.target.value = "";
+    });
+
+    document.getElementById("rt-product-select").addEventListener("change", async function (event) {
+      const id = event.target.value;
+      if (!id) {
+        return;
+      }
+      await selectCard("product", id);
+      event.target.value = "";
+    });
+
+    document.getElementById("rt-question-select").addEventListener("change", async function (event) {
+      const question = event.target.value;
+      if (!question) {
+        return;
+      }
+      unlockSound();
+      registerHelpedVisitor();
+      activeLanguage = resolveConversationLanguage(question);
+      updateLanguageIndicator();
+      collapseSupportPanel();
+      addUserMessage(question);
+      await reply(question);
+      event.target.value = "";
+    });
+
+    document.getElementById("rt-messages").addEventListener("click", async function (event) {
+      const card = event.target.closest("[data-kind]");
+      if (!card) {
+        return;
+      }
+      await selectCard(card.getAttribute("data-kind"), card.getAttribute("data-id"));
+    });
+
+    lead.addEventListener("submit", function (event) {
+      event.preventDefault();
+      submitLead();
+    });
+
+    ///window.setTimeout(function () {
+    ///  panel.classList.add("open");
+    ///}, 700);
+
+    updateLanguageIndicator();
+    updateLanguageChipSelection();
+    refreshConfigStatus();
+    startAttentionLoop();
+    startEmailRetryLoop();
+  }
+
+  async function showWelcomeSequence() {
+    await respondWithLocalization(
+      "Welcome to RupsTech. I can help with services, products, pricing, demos, direct support, company information, integrations, and custom software discussions.",
+      null,
+      "Use Direct Support above anytime."
+    );
+    await respondWithLocalization(
+      "Ask me what RupsTech does, why clients choose us, which industries we serve, how pricing works, or whether we can customize a solution for your business.",
+      null,
+      now()
+    );
+  }
+
+  async function handlePrimaryAction(action) {
+    const actionMap = {
+      services: "Services",
+      products: "Products",
+      support: "Support",
+      pricing: "Pricing",
+      demo: "Book Demo"
+    };
+
+    const label = actionMap[action];
+    if (!label) {
+      return;
+    }
+
+    unlockSound();
+    registerHelpedVisitor();
+    activeLanguage = resolveConversationLanguage(label);
+    updateLanguageIndicator();
+    collapseSupportPanel();
+    addUserMessage(label);
+
+    if (action === "services") {
+      setBanner("Showing RupsTech service areas.");
+      await showServices();
+    } else if (action === "products") {
+      setBanner("Showing RupsTech product lines.");
+      await showProducts();
+    } else if (action === "support") {
+      setBanner("Showing direct support information.");
+      await showSupport();
+    } else if (action === "pricing") {
+      setBanner("Showing pricing guidance.");
+      await showPricing();
+    } else if (action === "demo") {
+      setBanner("Opening the live consultation form.");
+      await openLeadForm("Share your requirement and our team will arrange a live demo.");
+    }
+  }
+
+  async function sendMessage() {
+    const input = document.getElementById("rt-input");
+    const text = input.value.trim();
+    if (!text) {
+      return;
+    }
+
+    unlockSound();
+    registerHelpedVisitor();
+    activeLanguage = resolveConversationLanguage(text);
+    updateLanguageIndicator();
+    collapseSupportPanel();
+    addUserMessage(text);
+    input.value = "";
+    await reply(text);
+  }
+
+  async function reply(text) {
+    const lower = normalizeText(text);
+
+    const guidedMatch = findGuidedAnswer(lower);
+    if (guidedMatch) {
+      closeLeadForm();
+      await respondWithLocalization(guidedMatch.answer, guidedMatch.meta);
+      return;
+    }
+
+    if (lower.includes("service")) {
+      await showServices();
+      return;
+    }
+
+    if (lower.includes("product")) {
+      await showProducts();
+      return;
+    }
+
+    if (lower.includes("support") || lower.includes("contact") || lower.includes("phone") || lower.includes("email") || lower.includes("whatsapp")) {
+      await showSupport();
+      return;
+    }
+
+    if (lower.includes("price") || lower.includes("cost")) {
+      await showPricing();
+      return;
+    }
+
+    if (lower.includes("demo") || lower.includes("meeting") || lower.includes("call")) {
+      await openLeadForm("Great. Fill in the form below and we will reach out for a demo or consultation.");
+      return;
+    }
+
+    if (!config.apiKey) {
+      await respondWithLocalization(fallbackReply(lower), "Guided live mode. Add your API key for OpenAI responses.");
+      return;
+    }
+
+    const typingId = addTyping();
+
+    try {
+      const aiText = await getAIReply(text);
+      removeTyping(typingId);
+      addBotMessage(aiText, null, localizeMeta("Response generated with OpenAI."));
+    } catch (error) {
+      removeTyping(typingId);
+      if (isOpenAIQuotaError(error)) {
+        await respondWithLocalization(
+          fallbackReply(lower),
+          "Live AI is blocked by OpenAI billing or quota on this key. Add billing credits or use AI endpoint URL in settings. Guided mode is active."
+        );
+        return;
+      }
+      await respondWithLocalization(fallbackReply(lower), "Live AI request failed: " + formatRuntimeError(error) + ". Guided mode is active.");
+    }
+  }
+
+  async function showServices() {
+    closeLeadForm();
+    await respondWithLocalization(
+      "These are the major RupsTech service areas.",
+      services.map(function (item) {
+        return cardMarkup("service", item.id, item.title, item.summary);
+      }).join(""),
+      "Tap any service card to see more detail."
+    );
+  }
+
+  async function showProducts() {
+    closeLeadForm();
+    await respondWithLocalization(
+      "These are some of the RupsTech product lines.",
+      products.map(function (item) {
+        return cardMarkup("product", item.id, item.title, item.summary);
+      }).join(""),
+      "Tap any product card to explore it."
+    );
+  }
+
+  async function showSupport() {
+    closeLeadForm();
+    await respondWithLocalization(
+      "Here is the direct RupsTech support information.\n\nSupport mobile: " + company.phone + "\nPrimary email: " + company.emails[0] + "\nLeadership email: " + company.emails[1] + "\nWebsite: " + company.website + "\nWhatsApp: https://wa.me/" + company.whatsapp,
+      null,
+      "Human support details shared."
+    );
+  }
+
+  async function showAboutRupsTech() {
+    closeLeadForm();
+    await respondWithLocalization(
+      "RupsTech is a technology company focused on digital products, AI solutions, automation, business platforms, healthcare systems, ERP solutions, and custom software development.\n\nWe help businesses with websites, mobile apps, AI assistants, CRM systems, hospital and education platforms, cloud services, and monitoring solutions.\n\nTo know more, visit: " + company.website,
+      null,
+      "Company overview shared."
+    );
+  }
+
+  function findGuidedAnswer(lower) {
+    for (let i = 0; i < guidedAnswers.length; i += 1) {
+      const item = guidedAnswers[i];
+      for (let j = 0; j < item.match.length; j += 1) {
+        if (lower.includes(normalizeText(item.match[j]))) {
+          return item;
+        }
+      }
+    }
+    return null;
+  }
+
+  async function showPricing() {
+    closeLeadForm();
+    await respondWithLocalization(
+      "Pricing depends on scope, integrations, complexity, and delivery speed.\n\nTypical flow:\n- focused website or chatbot build starts with a clear scope\n- custom AI, ERP, CRM, or healthcare solutions usually need discovery\n- the fastest way to get a quote is to book a demo or share your requirement",
+      null,
+      "Book Demo for a tailored estimate."
+    );
+  }
+
+  async function openLeadForm(message) {
+    document.getElementById("rt-lead").classList.add("open");
+    await respondWithLocalization(message, "Lead form opened below.");
+  }
+
+  function closeLeadForm() {
+    document.getElementById("rt-lead").classList.remove("open");
+  }
+
+  function collapseSupportPanel() {
+    const details = document.getElementById("rt-support-details");
+    if (details) {
+      details.open = false;
+    }
+  }
+
+  async function submitLead() {
+    const name = document.getElementById("rt-name").value.trim();
+    const phone = document.getElementById("rt-phone").value.trim();
+    const email = document.getElementById("rt-email").value.trim();
+    const companyName = document.getElementById("rt-company").value.trim();
+    const need = document.getElementById("rt-need").value.trim();
+
+    if (!name || !phone || !email || !need) {
+      respondWithLocalization("Please fill in your name, phone, email, and requirement so we can follow up properly.", now());
+      return;
+    }
+
+    const leads = JSON.parse(localStorage.getItem(LEAD_KEY) || "[]");
+    leads.push({
+      name: name,
+      phone: phone,
+      email: email,
+      company: companyName,
+      need: need,
+      createdAt: new Date().toISOString()
+    });
+    localStorage.setItem(LEAD_KEY, JSON.stringify(leads));
+    metrics.leadCount = leads.length;
+    saveMetrics(metrics);
+    renderMetricCounters();
+
+    document.getElementById("rt-lead").reset();
+    closeLeadForm();
+
+    await respondWithLocalization(
+      "Thanks, " + name + ". Your enquiry has been captured successfully.\n\nPhone: " + phone + "\nEmail: " + email + (companyName ? "\nCompany: " + companyName : "") + "\nRequirement: " + need,
+      null,
+      "Saved locally in this browser."
+    );
+
+    await sendConversationEmails({
+      client: {
+        name: name,
+        phone: phone,
+        email: email,
+        company: companyName,
+        need: need
+      }
+    });
+  }
+
+  async function selectCard(kind, id) {
+    registerHelpedVisitor();
+    if (kind === "service") {
+      const service = services.find(function (item) { return item.id === id; });
+      if (!service) {
+        return;
+      }
+      activeLanguage = resolveConversationLanguage(service.title);
+      updateLanguageIndicator();
+      addUserMessage(service.title);
+      await respondWithLocalization(
+        service.title + "\n\n" + service.summary + "\n\nHighlights:\n- " + service.points.join("\n- ") + "\n\nIf you want, I can also collect your requirement for a tailored quote or demo.",
+        null,
+        "Service details shared."
+      );
+      return;
+    }
+
+    const product = products.find(function (item) { return item.id === id; });
+    if (!product) {
+      return;
+    }
+
+    activeLanguage = resolveConversationLanguage(product.title);
+    updateLanguageIndicator();
+    addUserMessage(product.title);
+    const productPoints = productHighlights[product.id] || ["Can be customized around your workflow", "Supports reporting and operational visibility", "Can be aligned to your business goals"];
+    await respondWithLocalization(
+      product.title + "\n\n" + product.summary + "\n\nHighlights:\n- " + productPoints.join("\n- ") + "\n\nThis can be customized based on your business workflow, reporting, and integration needs.",
+      null,
+      "Product details shared."
+    );
+  }
+
+  async function getAIReply(text) {
+    return await requestAIText(
+      "Preferred language: " + activeLanguage + "\n\nUser message: " + text,
+      "You are the premium website assistant for RupsTech. Be concise, helpful, polished, confident, and sales-aware. Always answer in the user's language when it is clear from their message or locale. When users ask about support or contact, mention support mobile +91 9986963082, emails info@rupstech.com and subbareddy.m@rupstech.com, and website https://www.rupstech.com. When users ask about the company, explain that RupsTech provides websites, mobile apps, AI solutions, automation, healthcare systems, ERP platforms, CRM systems, cloud services, and custom software. Answer clearly and never hesitate.",
+      0.7
+    );
+  }
+
+  async function requestAIText(userText, systemPrompt, temperature) {
+    if (config.aiEndpoint) {
+      return await requestAITextFromEndpoint(userText, systemPrompt, temperature);
+    }
+
+    if (!config.apiKey) {
+      throw new Error("No OpenAI API key found.");
+    }
+
+    try {
+      return await requestAITextWithResponsesAPI(userText, systemPrompt, temperature);
+    } catch (responsesError) {
+      return await requestAITextWithChatCompletions(userText, systemPrompt, temperature, responsesError);
+    }
+  }
+
+  async function requestAITextFromEndpoint(userText, systemPrompt, temperature) {
+    const response = await fetchWithRetry(config.aiEndpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        message: userText,
+        user_message: userText,
+        system_prompt: systemPrompt,
+        language: activeLanguage,
+        model: config.aiModel || "gpt-4o-mini",
+        temperature: typeof temperature === "number" ? temperature : 0.7,
+        company: {
+          name: company.name,
+          website: company.website,
+          phone: company.phone,
+          emails: company.emails
+        }
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error(await extractAIError(response));
+    }
+
+    const data = await response.json();
+    const text = extractAIText(data);
+    if (!text) {
+      throw new Error("AI endpoint returned no reply text.");
+    }
+    return text;
+  }
+
+  async function requestAITextWithResponsesAPI(userText, systemPrompt, temperature) {
+    const response = await fetchWithRetry("https://api.openai.com/v1/responses", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + config.apiKey
+      },
+      body: JSON.stringify({
+        model: config.aiModel || "gpt-4o-mini",
+        temperature: typeof temperature === "number" ? temperature : 0.7,
+        input: [
+          {
+            role: "system",
+            content: [{ type: "input_text", text: systemPrompt }]
+          },
+          {
+            role: "user",
+            content: [{ type: "input_text", text: userText }]
+          }
+        ]
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error(await extractAIError(response));
+    }
+
+    const data = await response.json();
+    const text = extractAIText(data);
+    if (!text) {
+      throw new Error("OpenAI Responses API returned no reply text.");
+    }
+    return text;
+  }
+
+  async function requestAITextWithChatCompletions(userText, systemPrompt, temperature, previousError) {
+    const response = await fetchWithRetry("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + config.apiKey
+      },
+      body: JSON.stringify({
+        model: config.aiModel || "gpt-4o-mini",
+        temperature: typeof temperature === "number" ? temperature : 0.7,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userText }
+        ]
+      })
+    });
+
+    if (!response.ok) {
+      const detail = await extractAIError(response);
+      throw new Error(detail || (previousError && previousError.message) || "AI request failed.");
+    }
+
+    const data = await response.json();
+    const text = extractAIText(data);
+    if (!text) {
+      throw new Error((previousError && previousError.message) || "OpenAI returned no reply text.");
+    }
+    return text;
+  }
+
+  function extractAIText(data) {
+    if (!data) {
+      return "";
+    }
+
+    if (typeof data.output_text === "string" && data.output_text.trim()) {
+      return data.output_text.trim();
+    }
+
+    if (typeof data.reply === "string" && data.reply.trim()) {
+      return data.reply.trim();
+    }
+
+    if (typeof data.text === "string" && data.text.trim()) {
+      return data.text.trim();
+    }
+
+    if (typeof data.message === "string" && data.message.trim()) {
+      return data.message.trim();
+    }
+
+    if (Array.isArray(data.choices) && data.choices[0] && data.choices[0].message && typeof data.choices[0].message.content === "string") {
+      return data.choices[0].message.content.trim();
+    }
+
+    if (Array.isArray(data.output)) {
+      const outputText = data.output.map(function (item) {
+        if (!item || !Array.isArray(item.content)) {
+          return "";
+        }
+        return item.content.map(function (contentItem) {
+          return contentItem && (contentItem.text || contentItem.output_text || "");
+        }).join("");
+      }).join("").trim();
+
+      if (outputText) {
+        return outputText;
+      }
+    }
+
+    return "";
+  }
+
+  async function extractAIError(response) {
+    try {
+      const data = await response.json();
+      return data && data.error && data.error.message
+        ? data.error.message
+        : data && data.message
+          ? data.message
+          : "HTTP " + response.status + " " + response.statusText;
+    } catch (error) {
+      try {
+        const text = await response.text();
+        return text ? text.slice(0, 220) : "HTTP " + response.status + " " + response.statusText;
+      } catch (secondError) {
+        return "HTTP " + response.status + " " + response.statusText;
+      }
+    }
+  }
+
+  function fallbackReply(lower) {
+    if (lower.includes("website") || lower.includes("chatbot")) {
+      return "Yes. RupsTech can build premium websites and live chat systems with lead capture, WhatsApp handoff, support visibility, and optional AI integration. You can also learn more at " + company.website + ".";
+    }
+
+    if (lower.includes("ai")) {
+      return "RupsTech builds AI assistants, workflow automation, recommendation systems, monitoring platforms, and business-specific intelligence tools. To know more about the company, visit " + company.website + ".";
+    }
+
+    return "I can help with services, products, support, pricing, demos, company information, and custom software discussions. Use the quick actions below, ask about RupsTech, or visit " + company.website + " to know more.";
+  }
+
+  function addUserMessage(text) {
+    addMessage("user", text, null, now());
+  }
+
+  function addBotMessage(text, extraHtml, meta) {
+    addMessage("bot", text, extraHtml, meta || now());
+  }
+
+  async function respondWithLocalization(text, extraHtml, meta) {
+    if (typeof extraHtml === "string" && typeof meta === "undefined" && extraHtml.indexOf("<") === -1) {
+      meta = extraHtml;
+      extraHtml = null;
+    }
+
+    const localized = await localizeReply(text, activeLanguage);
+    addBotMessage(localized, extraHtml || null, localizeMeta(meta || now()));
+  }
+
+  function addMessage(role, text, extraHtml, meta) {
+    const messages = document.getElementById("rt-messages");
+    const wrapper = document.createElement("div");
+    wrapper.className = "rt-message " + role;
+    transcript.push({
+      role: role,
+      text: text,
+      meta: meta || now(),
+      createdAt: new Date().toISOString()
+    });
+    wrapper.innerHTML =
+      (role === "bot" ? '<div class="rt-avatar bot">AI</div>' : "") +
+      '<div class="rt-bubble">' + escapeHtml(text).replace(/\n/g, "<br>") + (extraHtml ? '<div class="rt-card-grid">' + extraHtml + "</div>" : "") + '<div class="rt-meta">' + escapeHtml(meta) + "</div></div>" +
+      (role === "user" ? '<div class="rt-avatar user">You</div>' : "");
+    messages.appendChild(wrapper);
+    scrollMessagesToLatest();
+    if (role === "bot") {
+      updateFocusPanel(text, meta);
+    }
+  }
+
+  function addTyping() {
+    const messages = document.getElementById("rt-messages");
+    const id = "typing-" + Date.now();
+    const wrapper = document.createElement("div");
+    wrapper.className = "rt-message bot";
+    wrapper.id = id;
+    wrapper.innerHTML = '<div class="rt-avatar bot">AI</div><div class="rt-bubble">Thinking...</div>';
+    messages.appendChild(wrapper);
+    scrollMessagesToLatest();
+    return id;
+  }
+
+  function removeTyping(id) {
+    const element = document.getElementById(id);
+    if (element) {
+      element.remove();
+    }
+  }
+
+  function cardMarkup(kind, id, title, summary) {
+    return '<button class="rt-card" type="button" data-kind="' + escapeAttr(kind) + '" data-id="' + escapeAttr(id) + '"><strong>' + escapeHtml(title) + '</strong><span>' + escapeHtml(summary) + '</span></button>';
+  }
+
+  function setBanner(text) {
+    const banner = document.getElementById("rt-banner");
+    if (banner) banner.textContent = text;
+  }
+
+  function updateLanguageIndicator() {
+    const node = document.getElementById("rt-language-note");
+    if (node) {
+      node.textContent = "Reply language: " + getLanguageLabel(String(activeLanguage || "en"));
+    }
+  }
+
+  function setSettingsOpen(isOpen) {
+    const panel = document.getElementById("rt-panel");
+    const settings = document.getElementById("rt-settings");
+    if (!panel || !settings) {
+      return;
+    }
+    panel.classList.toggle("settings-open", Boolean(isOpen));
+    settings.classList.toggle("open", Boolean(isOpen));
+  }
+
+  async function sendConversationEmails(payload, options) {
+    const opts = Object.assign({
+      queueOnFailure: true,
+      throwOnFailure: false,
+      silent: false
+    }, options || {});
+
+    if (!payload) {
+      return;
+    }
+
+    const deliveryPayload = payload.deliveryPayload || buildEmailDeliveryPayload(payload);
+    if (!deliveryPayload || !deliveryPayload.client) {
+      return;
+    }
+
+    try {
+      if (hasEmailJSConfig()) {
+        await sendConversationEmailsWithEmailJS(deliveryPayload);
+      } else if (config.emailEndpoint) {
+        await sendConversationEmailsWithEndpoint(deliveryPayload);
+      } else {
+        throw new Error("No email delivery method is configured. Add EmailJS or Email endpoint URL in settings.");
+      }
+
+      if (!opts.silent) {
+        addBotMessage(
+          "Real-time transcript emails were sent to your team and the client.",
+          null,
+          "Email delivery successful."
+        );
+      }
+      if (!(opts.silent && opts.queueOnFailure === false)) {
+        flushPendingEmailQueue();
+      }
+    } catch (error) {
+      if (opts.queueOnFailure) {
+        queuePendingEmailJob(deliveryPayload, error);
+      }
+
+      if (!opts.silent) {
+        addBotMessage(
+          "Email delivery failed right now.\nReason: " + formatRuntimeError(error) + "\nThis conversation is queued and will retry automatically.",
+          null,
+          "Email delivery queued."
+        );
+      }
+
+      if (opts.throwOnFailure) {
+        throw error;
+      }
+    }
+  }
+
+  async function sendConversationEmailsWithEndpoint(deliveryPayload) {
+    const response = await fetchWithRetry(config.emailEndpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(deliveryPayload)
+    }, {
+      retries: MAX_EMAIL_RETRIES,
+      initialDelayMs: 1200,
+      timeoutMs: 20000
+    });
+
+    if (!response.ok) {
+      throw new Error(await extractAIError(response));
+    }
+  }
+
+  async function testAIConnection() {
+    const apiKey = document.getElementById("rt-api-key").value.trim();
+    const aiEndpoint = document.getElementById("rt-ai-endpoint").value.trim();
+    const aiModel = document.getElementById("rt-ai-model").value.trim() || "gpt-4o-mini";
+    if (!apiKey && !aiEndpoint) {
+      addBotMessage("AI test failed. Add either an OpenAI API key or an AI endpoint URL in settings.", null, "AI connection test failed.");
+      return;
+    }
+
+    config.apiKey = apiKey;
+    config.aiEndpoint = aiEndpoint;
+    config.aiModel = aiModel;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+    refreshConfigStatus();
+
+    const typingId = addTyping();
+    try {
+      const result = await getAIReply("Reply with one short sentence confirming AI is connected for the RupsTech chatbot.");
+      removeTyping(typingId);
+      addBotMessage(result, null, "AI connection test passed.");
+    } catch (error) {
+      removeTyping(typingId);
+      if (isOpenAIQuotaError(error)) {
+        addBotMessage(
+          "AI test failed because this OpenAI key has no active quota or billing credits.\n\nPlease add billing credits in OpenAI or set AI endpoint URL to your backend proxy.",
+          null,
+          "AI connection test failed."
+        );
+        return;
+      }
+      addBotMessage("AI test failed.\n\nReason: " + formatRuntimeError(error), null, "AI connection test failed.");
+    }
+  }
+
+  async function testEmailConnection() {
+    const notifyEmail = document.getElementById("rt-notify-email").value.trim();
+    const emailEndpoint = document.getElementById("rt-email-endpoint").value.trim();
+    const emailjsServiceId = document.getElementById("rt-emailjs-service").value.trim();
+    const emailjsTeamTemplateId = document.getElementById("rt-emailjs-team-template").value.trim();
+    const emailjsClientTemplateId = document.getElementById("rt-emailjs-client-template").value.trim();
+    const emailjsPublicKey = document.getElementById("rt-emailjs-public-key").value.trim();
+    const emailjsPrivateKey = document.getElementById("rt-emailjs-private-key").value.trim();
+
+    config.notifyEmail = notifyEmail;
+    config.emailEndpoint = emailEndpoint;
+    config.emailjsServiceId = emailjsServiceId;
+    config.emailjsTeamTemplateId = emailjsTeamTemplateId;
+    config.emailjsClientTemplateId = emailjsClientTemplateId;
+    config.emailjsPublicKey = emailjsPublicKey;
+    config.emailjsPrivateKey = emailjsPrivateKey;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+    refreshConfigStatus();
+
+    if (!hasEmailJSConfig() && !config.emailEndpoint) {
+      addBotMessage("Email test failed. Add EmailJS credentials or an Email endpoint URL first.", null, "Email connection test failed.");
+      return;
+    }
+
+    try {
+      await sendConversationEmails({
+        client: {
+          name: "RupsTech Test Client",
+          phone: "+91 9986963082",
+          email: notifyEmail || company.emails[0],
+          company: "RupsTech QA",
+          need: "Email delivery test from chatbot settings"
+        }
+      }, {
+        queueOnFailure: false,
+        throwOnFailure: true,
+        silent: false
+      });
+      await flushPendingEmailQueue();
+    } catch (error) {
+      addBotMessage("Email test failed.\n\nReason: " + formatRuntimeError(error), null, "Email connection test failed.");
+    }
+  }
+
+  async function sendConversationEmailsWithEmailJS(deliveryPayload) {
+    const payload = deliveryPayload;
+    const transcriptText = String(payload.transcript_text || "");
+    const summary = String(payload.summary || "");
+    const baseParams = {
+      company_name: payload.company_name || company.name,
+      website: payload.website || company.website,
+      support_mobile: company.phone,
+      support_email: company.emails[0],
+      leadership_email: company.emails[1],
+      notify_email: payload.notify_email || config.notifyEmail || company.emails[0],
+      client_name: payload.client.name,
+      client_phone: payload.client.phone,
+      client_email: payload.client.email,
+      client_company: payload.client.company || "Not provided",
+      client_need: payload.client.need,
+      reply_language: getLanguageLabel(activeLanguage),
+      summary: summary,
+      transcript_text: transcriptText,
+      transcript_html: escapeHtml(transcriptText).replace(/\n/g, "<br>"),
+      conversation_count: String(transcript.length),
+      happened_at: new Date().toLocaleString()
+    };
+
+    await sendEmailJSRequest(config.emailjsTeamTemplateId, Object.assign({}, baseParams, {
+      to_email: payload.notify_email || config.notifyEmail || company.emails[0],
+      subject: payload.internal_subject || ("New RupsTech chatbot conversation from " + payload.client.name)
+    }));
+
+    await sendEmailJSRequest(config.emailjsClientTemplateId, Object.assign({}, baseParams, {
+      to_email: payload.client.email,
+      subject: payload.client_subject || "Your conversation summary with RupsTech"
+    }));
+
+  }
+
+  async function sendEmailJSRequest(templateId, templateParams) {
+    const body = {
+      service_id: config.emailjsServiceId,
+      template_id: templateId,
+      user_id: config.emailjsPublicKey,
+      template_params: templateParams
+    };
+
+    if (config.emailjsPrivateKey) {
+      body.accessToken = config.emailjsPrivateKey;
+    }
+
+    const response = await fetchWithRetry("https://api.emailjs.com/api/v1.0/email/send", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(body)
+    }, {
+      retries: MAX_EMAIL_RETRIES,
+      initialDelayMs: 1200,
+      timeoutMs: 20000
+    });
+
+    if (!response.ok) {
+      throw new Error(await extractAIError(response));
+    }
+  }
+
+  function buildEmailDeliveryPayload(payload) {
+    const client = payload && payload.client ? payload.client : {};
+    const transcriptSnapshot = transcript.slice();
+    const transcriptText = transcriptSnapshot.map(function (item) {
+      const label = item.role === "user" ? "Client" : "Bot";
+      return "[" + item.meta + "] " + label + ": " + item.text;
+    }).join("\n\n");
+
+    return {
+      company_name: company.name,
+      notify_email: config.notifyEmail || company.emails[0],
+      website: company.website,
+      client: {
+        name: String(client.name || "Website Visitor"),
+        phone: String(client.phone || "Not provided"),
+        email: String(client.email || ""),
+        company: String(client.company || "Not provided"),
+        need: String(client.need || "Not provided")
+      },
+      summary: buildConversationSummary(client),
+      transcript: transcriptSnapshot,
+      transcript_text: transcriptText,
+      internal_subject: "New RupsTech chatbot conversation from " + String(client.name || "Website Visitor"),
+      client_subject: "Your conversation summary with RupsTech"
+    };
+  }
+
+  function buildConversationSummary(client) {
+    const safeClient = client || {};
+    return [
+      "Client name: " + (safeClient.name || "Not provided"),
+      "Phone: " + (safeClient.phone || "Not provided"),
+      "Email: " + (safeClient.email || "Not provided"),
+      "Company: " + (safeClient.company || "Not provided"),
+      "Requirement: " + (safeClient.need || "Not provided"),
+      "Conversation messages: " + transcript.length,
+      "Website: " + company.website
+    ].join("\n");
+  }
+
+  function loadPendingEmailQueue() {
+    try {
+      const queue = JSON.parse(localStorage.getItem(EMAIL_QUEUE_KEY) || "[]");
+      return Array.isArray(queue) ? queue : [];
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function savePendingEmailQueue(queue) {
+    localStorage.setItem(EMAIL_QUEUE_KEY, JSON.stringify(queue));
+  }
+
+  function queuePendingEmailJob(deliveryPayload, error) {
+    const queue = loadPendingEmailQueue();
+    queue.push({
+      deliveryPayload: deliveryPayload,
+      attempts: 0,
+      lastError: formatRuntimeError(error),
+      queuedAt: new Date().toISOString()
+    });
+    // Keep queue bounded to avoid unbounded growth in localStorage.
+    if (queue.length > 40) {
+      queue.splice(0, queue.length - 40);
+    }
+    savePendingEmailQueue(queue);
+  }
+
+  async function flushPendingEmailQueue() {
+    if (isFlushingEmailQueue) {
+      return;
+    }
+
+    const queue = loadPendingEmailQueue();
+    if (!queue.length) {
+      return;
+    }
+
+    isFlushingEmailQueue = true;
+    const keep = [];
+
+    try {
+      for (let i = 0; i < queue.length; i += 1) {
+        const job = queue[i];
+        try {
+          await sendConversationEmails({ deliveryPayload: job.deliveryPayload }, {
+            queueOnFailure: false,
+            throwOnFailure: true,
+            silent: true
+          });
+        } catch (error) {
+          const attempts = Number(job.attempts || 0) + 1;
+          if (attempts < MAX_EMAIL_RETRIES) {
+            keep.push({
+              deliveryPayload: job.deliveryPayload,
+              attempts: attempts,
+              lastError: formatRuntimeError(error),
+              queuedAt: job.queuedAt || new Date().toISOString()
+            });
+          }
+        }
+      }
+      savePendingEmailQueue(keep);
+    } finally {
+      isFlushingEmailQueue = false;
+    }
+  }
+
+  function startEmailRetryLoop() {
+    if (emailRetryLoopId) {
+      clearInterval(emailRetryLoopId);
+    }
+
+    window.setTimeout(function () {
+      flushPendingEmailQueue();
+    }, 1200);
+
+    emailRetryLoopId = window.setInterval(function () {
+      flushPendingEmailQueue();
+    }, EMAIL_RETRY_INTERVAL_MS);
+
+    window.addEventListener("online", function () {
+      flushPendingEmailQueue();
+    });
+  }
+
+  async function fetchWithRetry(url, options, retryOptions) {
+    const configRetry = Object.assign({
+      retries: 2,
+      initialDelayMs: 800,
+      timeoutMs: 18000
+    }, retryOptions || {});
+
+    const attempts = Math.max(1, Number(configRetry.retries || 1));
+    let lastError = null;
+
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timeoutId = controller
+        ? window.setTimeout(function () { controller.abort(); }, configRetry.timeoutMs)
+        : null;
+
+      try {
+        const response = await fetch(url, Object.assign({}, options, controller ? { signal: controller.signal } : {}));
+        if (timeoutId) {
+          clearTimeout(timeoutId);
+        }
+
+        if (response.ok) {
+          return response;
+        }
+
+        // Retry only transient failures.
+        if (attempt < attempts && (response.status === 408 || response.status === 425 || response.status === 429 || response.status >= 500)) {
+          await delay(configRetry.initialDelayMs * attempt);
+          continue;
+        }
+
+        return response;
+      } catch (error) {
+        if (timeoutId) {
+          clearTimeout(timeoutId);
+        }
+        lastError = error;
+        if (attempt < attempts) {
+          await delay(configRetry.initialDelayMs * attempt);
+          continue;
+        }
+      }
+    }
+
+    throw lastError || new Error("Network request failed.");
+  }
+
+  function delay(ms) {
+    return new Promise(function (resolve) {
+      window.setTimeout(resolve, ms);
+    });
+  }
+
+  function startAttentionLoop() {
+    if (attentionLoopId) {
+      clearInterval(attentionLoopId);
+    }
+
+    attentionLoopId = window.setInterval(function () {
+      const panel = document.getElementById("rt-panel");
+      const launcher = document.getElementById("rt-launcher");
+      if (!panel || !launcher || panel.classList.contains("open")) {
+        return;
+      }
+
+      launcher.classList.add("is-alerting");
+      window.setTimeout(function () {
+        launcher.classList.remove("is-alerting");
+      }, 900);
+
+      playNotificationSound();
+    }, 5000);
+  }
+
+  function unlockSound() {
+    if (!audioContext) {
+      const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextCtor) {
+        return;
+      }
+      audioContext = new AudioContextCtor();
+    }
+
+    if (audioContext.state === "suspended") {
+      audioContext.resume().catch(function () {});
+    }
+  }
+
+  function playNotificationSound() {
+    try {
+      unlockSound();
+      if (!audioContext || audioContext.state !== "running") {
+        return;
+      }
+
+      const nowTime = audioContext.currentTime;
+
+      playTone(nowTime, 880, 0.035, 0.14, "sine");
+      playTone(nowTime + 0.12, 1174, 0.03, 0.16, "triangle");
+    } catch (error) {
+      // Ignore sound errors caused by browser autoplay restrictions.
+    }
+  }
+
+  function playTone(startAt, frequency, volume, duration, type) {
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(frequency, startAt);
+    oscillator.frequency.exponentialRampToValueAtTime(Math.max(220, frequency * 0.82), startAt + duration);
+
+    gain.gain.setValueAtTime(0.0001, startAt);
+    gain.gain.exponentialRampToValueAtTime(volume, startAt + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
+
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+
+    oscillator.start(startAt);
+    oscillator.stop(startAt + duration + 0.02);
+  }
+
+  function registerHelpedVisitor() {
+    if (sessionStorage.getItem("rupstech-helped-registered") === "true") {
+      return;
+    }
+    metrics.helpedCount += 1;
+    sessionStorage.setItem("rupstech-helped-registered", "true");
+    saveMetrics(metrics);
+    renderMetricCounters();
+  }
+
+  function renderMetricCounters() {
+    const helpedNode = document.getElementById("rt-helped-count");
+    const leadNode = document.getElementById("rt-lead-count");
+    if (helpedNode) {
+      helpedNode.textContent = String(metrics.helpedCount);
+    }
+    if (leadNode) {
+      leadNode.textContent = String(metrics.leadCount);
+    }
+  }
+
+  function loadConfig() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      return {
+        apiKey: typeof saved.apiKey === "string" ? saved.apiKey : "",
+        aiEndpoint: typeof saved.aiEndpoint === "string" ? saved.aiEndpoint : "",
+        aiModel: typeof saved.aiModel === "string" && saved.aiModel ? saved.aiModel : "gpt-4o-mini",
+        languagePreference: typeof saved.languagePreference === "string" ? saved.languagePreference : "auto",
+        emailEndpoint: typeof saved.emailEndpoint === "string" ? saved.emailEndpoint : "",
+        notifyEmail: typeof saved.notifyEmail === "string" ? saved.notifyEmail : company.emails[0],
+        emailjsServiceId: typeof saved.emailjsServiceId === "string" ? saved.emailjsServiceId : "",
+        emailjsTeamTemplateId: typeof saved.emailjsTeamTemplateId === "string" ? saved.emailjsTeamTemplateId : "",
+        emailjsClientTemplateId: typeof saved.emailjsClientTemplateId === "string" ? saved.emailjsClientTemplateId : "",
+        emailjsPublicKey: typeof saved.emailjsPublicKey === "string" ? saved.emailjsPublicKey : "",
+        emailjsPrivateKey: typeof saved.emailjsPrivateKey === "string" ? saved.emailjsPrivateKey : ""
+      };
+    } catch (error) {
+      return {
+        apiKey: "",
+        aiEndpoint: "",
+        aiModel: "gpt-4o-mini",
+        languagePreference: "auto",
+        emailEndpoint: "",
+        notifyEmail: company.emails[0],
+        emailjsServiceId: "",
+        emailjsTeamTemplateId: "",
+        emailjsClientTemplateId: "",
+        emailjsPublicKey: "",
+        emailjsPrivateKey: ""
+      };
+    }
+  }
+
+  function loadMetrics() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(METRICS_KEY) || "{}");
+      const leads = JSON.parse(localStorage.getItem(LEAD_KEY) || "[]");
+      return {
+        helpedCount: typeof saved.helpedCount === "number" ? saved.helpedCount : 0,
+        leadCount: Array.isArray(leads) ? leads.length : 0
+      };
+    } catch (error) {
+      return {
+        helpedCount: 0,
+        leadCount: 0
+      };
+    }
+  }
+
+  function saveMetrics(nextMetrics) {
+    localStorage.setItem(METRICS_KEY, JSON.stringify(nextMetrics));
+  }
+
+  function now() {
+    return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function normalizeText(text) {
+    return String(text).toLowerCase().replace(/\s+/g, " ").trim();
+  }
+
+  function detectBrowserLanguage() {
+    const locale = (navigator.language || "en").toLowerCase();
+    return locale.split("-")[0] || "en";
+  }
+
+  function resolveConversationLanguage(text) {
+    if (config.languagePreference && config.languagePreference !== "auto") {
+      return config.languagePreference;
+    }
+    return detectPreferredLanguage(text);
+  }
+
+  function detectPreferredLanguage(text) {
+    const value = String(text || "");
+
+    if (/[\u0900-\u097F]/.test(value)) return "hi";
+    if (/[\u0C00-\u0C7F]/.test(value)) return "te";
+    if (/[\u0B80-\u0BFF]/.test(value)) return "ta";
+    if (/[\u0C80-\u0CFF]/.test(value)) return "kn";
+    if (/[\u0D00-\u0D7F]/.test(value)) return "ml";
+    if (/[\u0980-\u09FF]/.test(value)) return "bn";
+    if (/[\u0A80-\u0AFF]/.test(value)) return "gu";
+    if (/[\u0A00-\u0A7F]/.test(value)) return "pa";
+    if (/[\u0B00-\u0B7F]/.test(value)) return "or";
+    if (/[\u0600-\u06FF]/.test(value)) return "ar";
+    if (/[\u4E00-\u9FFF]/.test(value)) return "zh";
+    if (/[\u3040-\u30FF]/.test(value)) return "ja";
+    if (/[\uAC00-\uD7AF]/.test(value)) return "ko";
+    if (/[\u0400-\u04FF]/.test(value)) return "ru";
+
+    return detectBrowserLanguage();
+  }
+
+  function getLanguageLabel(code) {
+    const option = languageOptions.find(function (item) { return item.value === code; });
+    return option ? option.label : String(code || "English").toUpperCase();
+  }
+
+  function buildLanguageOptions(selectedValue) {
+    const current = selectedValue || "auto";
+    return languageOptions.map(function (item) {
+      return '<option value="' + escapeAttr(item.value) + '"' + (item.value === current ? " selected" : "") + ">" + escapeHtml(item.label) + "</option>";
+    }).join("");
+  }
+
+  function buildSelectOptions(items) {
+    return items.map(function (item) {
+      return '<option value="' + escapeAttr(item.value) + '">' + escapeHtml(item.label) + "</option>";
+    }).join("");
+  }
+
+  function buildEntityOptions(placeholder, items) {
+    return ['<option value="">' + escapeHtml(placeholder) + "</option>"].concat(
+      items.map(function (item) {
+        return '<option value="' + escapeAttr(item.id) + '">' + escapeHtml(item.title) + "</option>";
+      })
+    ).join("");
+  }
+
+  function buildQuestionOptions(items) {
+    return ['<option value="">Choose a question</option>'].concat(
+      items.map(function (item) {
+        return '<option value="' + escapeAttr(item.question) + '">' + escapeHtml(item.label + " - " + item.question) + "</option>";
+      })
+    ).join("");
+  }
+
+  function hasEmailJSConfig() {
+    return Boolean(config.emailjsServiceId && config.emailjsTeamTemplateId && config.emailjsClientTemplateId && config.emailjsPublicKey);
+  }
+
+  function getAIStatusText() {
+    if (config.aiEndpoint) {
+      return "AI: custom endpoint is configured";
+    }
+    if (config.apiKey) {
+      return "AI: direct OpenAI mode is configured";
+    }
+    return "AI: not configured yet";
+  }
+
+  function getEmailStatusText() {
+    if (hasEmailJSConfig()) {
+      return "Real-time email: EmailJS is configured";
+    }
+    if (config.emailEndpoint) {
+      return "Real-time email: custom endpoint is configured";
+    }
+    return "Real-time email: not configured yet";
+  }
+
+  function refreshConfigStatus() {
+    const emailStatus = document.getElementById("rt-email-status");
+    const settingsStatus = document.getElementById("rt-settings-status");
+    const aiStatus = document.getElementById("rt-ai-status");
+    const text = getEmailStatusText();
+    const aiText = getAIStatusText();
+
+    if (emailStatus) {
+      emailStatus.textContent = text;
+    }
+    if (settingsStatus) {
+      settingsStatus.textContent = aiText + ". " + text + ". For a static website, EmailJS is the fastest real email option for sending transcripts to your team and the client, and a custom AI endpoint is the most reliable option for live AI replies.";
+    }
+    if (aiStatus) {
+      aiStatus.textContent = aiText;
+    }
+  }
+
+  function formatRuntimeError(error) {
+    if (!error) {
+      return "Unknown error";
+    }
+    return String(error.message || error).replace(/\s+/g, " ").trim();
+  }
+
+  function isOpenAIQuotaError(error) {
+    const message = formatRuntimeError(error).toLowerCase();
+    return message.includes("quota") || message.includes("billing") || message.includes("insufficient_quota");
+  }
+
+  function updateFocusPanel(text, meta) {
+    const focusBody = document.getElementById("rt-focus-body");
+    if (!focusBody) {
+      return;
+    }
+
+    const compactText = String(text || "").replace(/\s+/g, " ").trim();
+    const preview = compactText.length > 260 ? compactText.slice(0, 257) + "..." : compactText;
+    focusBody.textContent = meta ? preview + " [" + meta + "]" : preview;
+  }
+
+  function updateLanguageChipSelection() {
+    const list = document.getElementById("rt-language-list");
+    if (!list) {
+      return;
+    }
+    const selected = config.languagePreference || "auto";
+    const chips = list.querySelectorAll("[data-lang]");
+    for (let i = 0; i < chips.length; i += 1) {
+      const chip = chips[i];
+      const isSelected = chip.getAttribute("data-lang") === selected;
+      chip.classList.toggle("is-active", isSelected);
+    }
+  }
+
+  function scrollMessagesToLatest() {
+    const messages = document.getElementById("rt-messages");
+    if (!messages) {
+      return;
+    }
+    const latest = messages.lastElementChild;
+    if (latest && typeof latest.scrollIntoView === "function") {
+      latest.scrollIntoView({ block: "end", behavior: "smooth" });
+    }
+    messages.scrollTop = messages.scrollHeight;
+  }
+
+  function localizeMeta(meta) {
+    const value = String(meta || "");
+    if (!value || value === now()) {
+      return value;
+    }
+
+    const metaTranslations = {
+      en: {},
+      hi: {
+        "Company capability overview": "कंपनी क्षमता परिचय",
+        "Company overview": "कंपनी परिचय",
+        "Website services": "वेबसाइट सेवाएं",
+        "Mobile app services": "मोबाइल ऐप सेवाएं",
+        "AI solutions": "AI समाधान",
+        "CRM offering": "CRM समाधान",
+        "Healthcare solutions": "हेल्थकेयर समाधान",
+        "Education solutions": "शिक्षा समाधान",
+        "Pricing guidance": "प्राइसिंग जानकारी",
+        "Support details": "सपोर्ट जानकारी",
+        "Demo flow": "डेमो प्रक्रिया",
+        "Custom software": "कस्टम सॉफ्टवेयर",
+        "Why choose RupsTech": "RupsTech क्यों चुनें",
+        "Industries served": "उद्योग कवरेज",
+        "Support model": "सपोर्ट मॉडल",
+        "Timeline guidance": "टाइमलाइन जानकारी",
+        "Deployment & hosting": "डिप्लॉयमेंट और होस्टिंग",
+        "Integrations": "इंटीग्रेशन",
+        "Security approach": "सिक्योरिटी अप्रोच",
+        "SEO solutions": "SEO समाधान",
+        "WhatsApp solutions": "व्हाट्सएप समाधान",
+        "ERP solutions": "ERP समाधान",
+        "Integration capability": "इंटीग्रेशन क्षमता",
+        "Customization": "कस्टमाइजेशन",
+        "Training & onboarding": "ट्रेनिंग और ऑनबोर्डिंग",
+        "Next step guidance": "अगला कदम",
+        "International delivery": "इंटरनेशनल डिलीवरी",
+        "Website redesign": "वेबसाइट रीडिज़ाइन",
+        "Lead generation support": "लीड जनरेशन सपोर्ट",
+        "Business-fit solutions": "बिजनेस के अनुरूप समाधान",
+        "Human support details shared.": "मानव सपोर्ट जानकारी साझा की गई।",
+        "Company overview shared.": "कंपनी जानकारी साझा की गई।",
+        "Book Demo for a tailored estimate.": "कस्टम अनुमान के लिए डेमो बुक करें।",
+        "Lead form opened below.": "लीड फॉर्म नीचे खोला गया है।",
+        "Saved locally in this browser.": "यह जानकारी इस ब्राउज़र में सेव की गई है।",
+        "Service details shared.": "सेवा विवरण साझा किया गया।",
+        "Product details shared.": "प्रोडक्ट विवरण साझा किया गया।",
+        "Response generated with OpenAI.": "उत्तर OpenAI द्वारा तैयार किया गया।",
+        "Guided live mode. Add your API key for OpenAI responses.": "गाइडेड मोड सक्रिय है। OpenAI उत्तरों के लिए अपना API key जोड़ें।",
+        "Live AI request failed, so the chatbot switched to guided mode safely.": "Live AI अनुरोध विफल हुआ, इसलिए चैटबॉट सुरक्षित रूप से guided mode पर आ गया।",
+        "Use Direct Support above anytime.": "ऊपर दिए गए Direct Support का कभी भी उपयोग करें।"
+      }
+    };
+
+    const langMap = metaTranslations[activeLanguage] || metaTranslations.en;
+    return langMap[value] || value;
+  }
+
+  async function localizeReply(text, language) {
+    const target = language || "en";
+    if (!text || target === "en") {
+      return text;
+    }
+
+    if (config.apiKey) {
+      try {
+        return await translateWithAI(text, target);
+      } catch (error) {
+        return text;
+      }
+    }
+
+    return text;
+  }
+
+  async function translateWithAI(text, targetLanguage) {
+    return await requestAIText(
+      "Target language: " + targetLanguage + "\n\nText:\n" + text,
+      "Translate the assistant response into the requested language while preserving product names, company names, phone numbers, URLs, and email addresses. Keep the tone polished and business-friendly.",
+      0.2
+    );
+  }
+
+  function escapeHtml(text) {
+    return String(text)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function escapeAttr(text) {
+    return escapeHtml(text).replace(/`/g, "&#96;");
+  }
+})();

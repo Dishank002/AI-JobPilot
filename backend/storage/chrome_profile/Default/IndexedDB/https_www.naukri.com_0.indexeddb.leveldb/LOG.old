@@ -1,0 +1,6 @@
+2026/12/11-20:56:02.233 a1e0 Reusing MANIFEST E:\New Folder\backend\storage\chrome_profile\Default\IndexedDB\https_www.naukri.com_0.indexeddb.leveldb/MANIFEST-000001
+2026/12/11-20:56:02.233 a1e0 Recovering log #3
+2026/12/11-20:56:02.243 a1e0 Reusing old log E:\New Folder\backend\storage\chrome_profile\Default\IndexedDB\https_www.naukri.com_0.indexeddb.leveldb/000003.log 
+2026/12/11-20:56:31.271 a1e0 Level-0 table #5: started
+2026/12/11-20:56:31.286 a1e0 Level-0 table #5: 1763679 bytes OK
+2026/12/11-20:56:31.288 a1e0 Delete type=0 #3

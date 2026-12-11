@@ -1,0 +1,12 @@
+2026/12/12-01:23:43.116 66dc Reusing MANIFEST E:\New Folder\backend\storage\chrome_profile\Default\IndexedDB\https_www.naukri.com_0.indexeddb.leveldb/MANIFEST-000001
+2026/12/12-01:23:43.116 66dc Recovering log #4
+2026/12/12-01:23:43.125 66dc Reusing old log E:\New Folder\backend\storage\chrome_profile\Default\IndexedDB\https_www.naukri.com_0.indexeddb.leveldb/000004.log 
+2026/12/12-01:23:51.630 71c8 Level-0 table #8: started
+2026/12/12-01:23:51.694 71c8 Level-0 table #8: 1554750 bytes OK
+2026/12/12-01:23:51.698 71c8 Delete type=0 #4
+2026/12/12-01:24:00.575 66dc Compacting 1@1 + 1@2 files
+2026/12/12-01:24:00.638 66dc Generated table #9@1: 181 keys, 85926 bytes
+2026/12/12-01:24:00.638 66dc Compacted 1@1 + 1@2 files => 85926 bytes
+2026/12/12-01:24:00.653 66dc compacted to: files[ 0 0 1 0 0 0 0 ]
+2026/12/12-01:24:00.654 66dc Delete type=2 #5
+2026/12/12-01:24:00.655 66dc Delete type=2 #8
