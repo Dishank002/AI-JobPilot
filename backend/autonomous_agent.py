@@ -27,7 +27,7 @@ from models import (
     normalize_job_url,
     normalize_text,
 )
-from question_solver import solve_chatbot_question, solve_form_fields
+from question_solver import expand_related_designations, solve_chatbot_question, solve_form_fields
 
 try:
     from playwright.sync_api import Page, TimeoutError as PlaywrightTimeoutError, sync_playwright
@@ -73,6 +73,8 @@ class AgentController:
         self.active_portal: str | None = None
         self.current_task: str = "Idle"
         self.daily_cap_override: int | None = None
+        self.designations_override: list[str] | None = None
+        self.include_related_roles: bool = True
 
         self._stop_event = threading.Event()
         self._login_stop_event = threading.Event()
@@ -356,7 +358,13 @@ class AgentController:
     # ------------------------------------------------------------------
     # Autopilot Worker Lifecycle
     # ------------------------------------------------------------------
-    def start(self, portals: list[str] | None = None, daily_cap: int | None = None) -> tuple[bool, str]:
+    def start(
+        self,
+        portals: list[str] | None = None,
+        daily_cap: int | None = None,
+        designations: list[str] | None = None,
+        include_related: bool = True,
+    ) -> tuple[bool, str]:
         with self._state_lock:
             self._reconcile_stale_locks()
             if self.is_running:
@@ -370,12 +378,26 @@ class AgentController:
             if not selected_portals:
                 return False, "Select at least one portal (LinkedIn or Naukri)."
 
+            cleaned_designations = [d.strip() for d in (designations or []) if d and d.strip()][:3]
+            if cleaned_designations:
+                try:
+                    prof = load_profile()
+                    sf = prof.setdefault("search_filters", {})
+                    sf["designations"] = cleaned_designations
+                    sf["keywords"] = cleaned_designations[0]
+                    sf["include_related_roles"] = bool(include_related)
+                    PROFILE_JSON.write_text(json.dumps(prof, indent=2), encoding="utf-8")
+                except Exception:
+                    pass
+
             acquired = browser_lock.acquire(blocking=False)
             if not acquired:
                 return False, "Could not acquire Chrome profile lock."
 
             self.is_running = True
             self.daily_cap_override = daily_cap
+            self.designations_override = cleaned_designations or None
+            self.include_related_roles = bool(include_related)
             self._stop_event.clear()
             self.current_task = "Starting Autopilot..."
 
@@ -595,14 +617,30 @@ class AgentController:
                     pass
             self.log("Autopilot stopped cleanly and Chrome profile lock released.", "INFO")
 
+    def _get_search_queries(self, profile: dict[str, Any]) -> list[str]:
+        filters = profile.get("search_filters", {})
+        base = self.designations_override or filters.get("designations") or []
+        if not base:
+            kw = str(filters.get("keywords") or "Software Developer").strip()
+            base = [kw] if kw else ["Software Developer"]
+        base = [str(d).strip() for d in base if str(d).strip()][:3]
+        include_related = (
+            self.include_related_roles
+            if self.designations_override is not None
+            else bool(filters.get("include_related_roles", True))
+        )
+        if include_related:
+            return expand_related_designations(base, profile, max_queries=6)
+        return base
+
     # ------------------------------------------------------------------
     # LinkedIn Runner
     # ------------------------------------------------------------------
     def _run_linkedin(self, context: Any, profile: dict[str, Any], daily_cap: int) -> None:
         self.current_task = "Scanning LinkedIn Jobs..."
         filters = profile.get("search_filters", {})
-        keywords = filters.get("keywords", "Software Engineer")
-        locations = (filters.get("locations") or ["India"])[:4]
+        search_queries = self._get_search_queries(profile)
+        locations = (filters.get("locations") or ["India"])[:5]
         max_jobs = int(filters.get("max_jobs_per_portal", 15))
         max_steps = int(profile.get("safety_limits", {}).get("max_modal_steps", Config.MAX_MODAL_STEPS))
 
@@ -615,7 +653,8 @@ class AgentController:
         page = context.pages[0] if context.pages else context.new_page()
         processed_total = 0
 
-        for location in locations:
+        search_pairs = [(q, loc) for q in search_queries for loc in locations]
+        for keywords, location in search_pairs:
             if self._stop_event.is_set() or processed_total >= max_jobs or self._check_daily_cap_reached(daily_cap):
                 break
 
@@ -632,10 +671,10 @@ class AgentController:
             try:
                 page.goto(search_url, wait_until="domcontentloaded", timeout=35000)
             except Exception as exc:
-                self.log(f"Failed to load LinkedIn Jobs ({location}): {exc}", "ERROR", portal="linkedin")
+                self.log(f"Failed to load LinkedIn Jobs ({keywords} / {location}): {exc}", "ERROR", portal="linkedin")
                 continue
 
-            if not self._sleep_interruptible(3.0):
+            if not self._sleep_interruptible(2.0):
                 return
 
             # Verify session is authenticated
@@ -655,7 +694,29 @@ class AgentController:
                 self.log(f"LinkedIn halted: {captcha_reason}", "WARNING", portal="linkedin")
                 return
 
+            card_wait_selector = (
+                "li.scaffold-layout__list-item, div[data-job-id], li[data-occludable-job-id], "
+                "li.jobs-search-results__list-item, div.job-card-container, a[href*='/jobs/view/']"
+            )
+            try:
+                page.wait_for_selector(card_wait_selector, timeout=12000)
+            except Exception:
+                pass
+
+            # Gently scroll list container so Ember renders job cards
+            try:
+                list_pane = page.locator("div.jobs-search-results-list, ul.scaffold-layout__list-container").first
+                if list_pane.count() > 0:
+                    list_pane.evaluate("el => { el.scrollTop = 400; el.scrollTop = 0; }")
+                    self._sleep_interruptible(1.0)
+            except Exception:
+                pass
+
             card_selectors = [
+                "li.scaffold-layout__list-item[data-occludable-job-id]",
+                "li.scaffold-layout__list-item",
+                "div.job-card-container[data-job-id]",
+                "div[data-job-id]",
                 "li.jobs-search-results__list-item",
                 "div.job-card-container",
                 "li[data-occludable-job-id]",
@@ -668,7 +729,12 @@ class AgentController:
                     break
 
             if cards is None or cards.count() == 0:
-                self.log(f"No LinkedIn job cards found for {location}.", "WARNING", portal="linkedin")
+                shot = self._capture_screenshot(page, "linkedin_no_cards")
+                self.log(
+                    f"No LinkedIn job cards found for '{keywords}' in {location} (url: {page.url}, shot: {Path(shot).name if shot else 'n/a'}).",
+                    "WARNING",
+                    portal="linkedin",
+                )
                 continue
 
             total_cards = min(cards.count(), max_jobs * 2)
@@ -685,10 +751,34 @@ class AgentController:
                 except Exception:
                     pass
 
-                # Extract card metadata safely
-                title = self._first_text(card, ["a.job-card-list__title", ".artdeco-entity-lockup__title", "strong"]) or "Unknown Role"
-                company = self._first_text(card, [".job-card-container__primary-description", ".artdeco-entity-lockup__subtitle"]) or "Unknown Company"
-                loc_text = self._first_text(card, [".job-card-container__metadata-wrapper li", ".artdeco-entity-lockup__caption"]) or location
+                # Extract card metadata safely across old & new LinkedIn DOMs
+                title = self._first_text(
+                    card,
+                    [
+                        "a.job-card-list__title--link span[aria-hidden='true']",
+                        "a.job-card-list__title--link",
+                        "a.job-card-list__title",
+                        ".artdeco-entity-lockup__title a",
+                        ".artdeco-entity-lockup__title",
+                        "strong",
+                    ],
+                ) or "Unknown Role"
+                company = self._first_text(
+                    card,
+                    [
+                        ".artdeco-entity-lockup__subtitle span",
+                        ".job-card-container__primary-description",
+                        ".artdeco-entity-lockup__subtitle",
+                    ],
+                ) or "Unknown Company"
+                loc_text = self._first_text(
+                    card,
+                    [
+                        ".job-card-container__metadata-wrapper li",
+                        ".artdeco-entity-lockup__caption span",
+                        ".artdeco-entity-lockup__caption",
+                    ],
+                ) or location
 
                 href = ""
                 try:
@@ -699,6 +789,13 @@ class AgentController:
                     pass
                 if href.startswith("/"):
                     href = f"https://www.linkedin.com{href}"
+                if not href:
+                    try:
+                        jid = card.get_attribute("data-occludable-job-id") or card.get_attribute("data-job-id") or ""
+                        if jid and jid.strip().isdigit():
+                            href = f"https://www.linkedin.com/jobs/view/{jid.strip()}/"
+                    except Exception:
+                        pass
 
                 if self._is_blacklisted(company, profile):
                     self.log(f"Skipping blacklisted company: {company} ({title})", "INFO", portal="linkedin")
@@ -721,9 +818,21 @@ class AgentController:
 
                 # Click card to load full details pane
                 try:
-                    card.click(timeout=5000)
+                    click_target = card.locator("a[href*='/jobs/view/']").first
+                    if click_target.count() > 0:
+                        click_target.click(timeout=5000)
+                    else:
+                        card.click(timeout=5000)
                 except Exception:
                     continue
+
+                try:
+                    page.wait_for_selector(
+                        "button.jobs-apply-button, button[aria-label*='Easy Apply'], a.jobs-apply-button, div.jobs-description__content",
+                        timeout=4500,
+                    )
+                except Exception:
+                    pass
 
                 if not self._human_click_delay(profile):
                     return
@@ -739,7 +848,7 @@ class AgentController:
                 ) or ""
 
                 # Check if already applied on LinkedIn
-                if page.locator("span:has-text('Applied'), .jobs-s-apply__application-link").count() > 0:
+                if page.locator("span.artdeco-inline-feedback__message:has-text('Applied'), .jobs-s-apply__application-link").count() > 0:
                     self._record_job(
                         portal="linkedin",
                         job_url=job_url,
@@ -752,7 +861,9 @@ class AgentController:
                     )
                     continue
 
-                apply_btn = page.locator("button.jobs-apply-button").first
+                apply_btn = page.locator(
+                    "button.jobs-apply-button, button[aria-label*='Easy Apply'], a.jobs-apply-button, a[aria-label*='Apply']"
+                ).first
                 if apply_btn.count() == 0:
                     self._record_job(
                         portal="linkedin",
@@ -766,7 +877,7 @@ class AgentController:
                     )
                     continue
 
-                btn_text = (apply_btn.inner_text() or "").strip()
+                btn_text = ((apply_btn.inner_text() or "") + " " + (apply_btn.get_attribute("aria-label") or "")).strip()
                 is_easy_apply = "easy apply" in btn_text.lower()
                 processed_total += 1
 
@@ -875,8 +986,13 @@ class AgentController:
         profile: dict[str, Any],
         max_steps: int,
     ) -> tuple[str, str, str | None]:
-        """Step through LinkedIn Easy Apply modal with 8-step & CAPTCHA watchdogs."""
+        """Step through LinkedIn Easy Apply (1-click or multi-step modal) with watchdogs."""
         modal = page.locator("div.jobs-easy-apply-modal, div[role='dialog'].artdeco-modal").first
+        try:
+            modal.wait_for(state="visible", timeout=2500)
+        except Exception:
+            pass
+
         last_signature = ""
         stalled_count = 0
 
@@ -890,6 +1006,12 @@ class AgentController:
                 shot = self._capture_screenshot(page, f"linkedin_captcha_{job_context['company']}")
                 self._dismiss_linkedin_modal(page)
                 return "NEEDS_ATTENTION", captcha_reason, shot
+
+            body_lower = (page.inner_text("body") or "").lower()
+            if any(ok in body_lower for ok in ("application sent", "your application was sent")):
+                shot = self._capture_screenshot(page, f"linkedin_applied_{job_context['company']}")
+                self._dismiss_post_apply_dialog(page)
+                return "APPLIED", f"Submitted Easy Apply in {step - 1 or 1} step(s).", shot
 
             if modal.count() == 0:
                 break
@@ -910,7 +1032,9 @@ class AgentController:
                 self._fill_modal_fields(modal, fields, answers, profile)
 
             # Check for Submit vs Review vs Next
-            submit_btn = modal.locator("button[aria-label*='Submit application'], button:has-text('Submit application')").first
+            submit_btn = modal.locator(
+                "button[aria-label*='Submit application'], button:has-text('Submit application'), button:has-text('Submit')"
+            ).first
             if submit_btn.count() > 0 and submit_btn.is_visible():
                 if not self._human_click_delay(profile):
                     self._dismiss_linkedin_modal(page)
@@ -1086,8 +1210,8 @@ class AgentController:
     def _run_naukri(self, context: Any, profile: dict[str, Any], daily_cap: int) -> None:
         self.current_task = "Scanning Naukri Jobs..."
         filters = profile.get("search_filters", {})
-        keywords = filters.get("keywords", "Software Engineer")
-        locations = (filters.get("locations") or ["Bengaluru"])[:4]
+        search_queries = self._get_search_queries(profile)
+        locations = (filters.get("locations") or ["Bengaluru"])[:5]
         max_jobs = int(filters.get("max_jobs_per_portal", 15))
         max_steps = int(profile.get("safety_limits", {}).get("max_modal_steps", Config.MAX_MODAL_STEPS))
 
@@ -1097,14 +1221,15 @@ class AgentController:
         wfh_map = {"onsite": "0", "remote": "2", "hybrid": "3"}
         wfh_codes = [wfh_map[m] for m in work_modes if m in wfh_map]
 
-        kw_slug = re.sub(r"[^a-zA-Z0-9]+", "-", keywords.lower()).strip("-") or "software-engineer"
         page = context.pages[0] if context.pages else context.new_page()
         processed_total = 0
 
-        for location in locations:
+        search_pairs = [(q, loc) for q in search_queries for loc in locations]
+        for keywords, location in search_pairs:
             if self._stop_event.is_set() or processed_total >= max_jobs or self._check_daily_cap_reached(daily_cap):
                 break
 
+            kw_slug = re.sub(r"[^a-zA-Z0-9]+", "-", keywords.lower()).strip("-") or "software-engineer"
             loc_slug = re.sub(r"[^a-zA-Z0-9]+", "-", location.lower()).strip("-")
             search_url = f"https://www.naukri.com/{kw_slug}-jobs" + (f"-in-{loc_slug}" if loc_slug else "")
             if wfh_codes and len(wfh_codes) < 3:
@@ -1341,12 +1466,35 @@ class AgentController:
                 return "NEEDS_ATTENTION", captcha_reason, shot
 
             body_lower = (page.inner_text("body") or "").lower()
-            if any(ok in body_lower for ok in ("applied successfully", "application sent", "you have successfully applied")):
+            url_lower = (page.url or "").lower()
+            is_naukri_confirmed = (
+                "saveapply" in url_lower
+                or "/myapply/" in url_lower
+                or bool(re.search(r"\bapplied to\s+[\"']?", body_lower))
+                or any(
+                    ok in body_lower
+                    for ok in (
+                        "applied successfully",
+                        "application sent",
+                        "you have successfully applied",
+                        "start your interview preparation",
+                    )
+                )
+            )
+            if is_naukri_confirmed:
                 shot = self._capture_screenshot(page, f"naukri_applied_{job_context['company']}")
                 return "APPLIED", f"Naukri application confirmed in {step - 1} chatbot step(s).", shot
 
-            # Check if chatbot drawer is open
+            # Check if chatbot drawer is open (wait briefly on step 1 for drawer/redirect)
             drawer = page.locator("div.chatbot_Drawer, div[id*='chatbot'], div.apply-message-container").first
+            if step == 1 and (drawer.count() == 0 or not drawer.is_visible()):
+                self._sleep_interruptible(1.5)
+                url_lower = (page.url or "").lower()
+                body_lower = (page.inner_text("body") or "").lower()
+                if "saveapply" in url_lower or "/myapply/" in url_lower or re.search(r"\bapplied to\s+[\"']?", body_lower):
+                    shot = self._capture_screenshot(page, f"naukri_applied_{job_context['company']}")
+                    return "APPLIED", "Naukri direct application confirmed.", shot
+
             if drawer.count() == 0 or not drawer.is_visible():
                 # No chatbot opened; confirm whether apply succeeded
                 if page.locator("span:has-text('Applied')").count() > 0:

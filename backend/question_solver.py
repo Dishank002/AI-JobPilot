@@ -291,3 +291,89 @@ RULES:
         yes_opt = _pick_best_option("Yes", clean_opts) or clean_opts[0]
         return {"answer": yes_opt, "selected_option": yes_opt}
     return {"answer": str(profile.get("candidate", {}).get("years_of_experience", "3")), "selected_option": None}
+
+
+class RelatedRolesResponse(BaseModel):
+    """Structured related job title expansions for search queries."""
+
+    queries: list[str] = Field(
+        description="List of related job title search strings, keeping the original designations first."
+    )
+
+
+_ROLE_FAMILY_FALLBACK: dict[str, list[str]] = {
+    "software developer": ["Software Engineer", "Backend Developer", "Full Stack Developer"],
+    "software engineer": ["Software Developer", "Backend Engineer", "Full Stack Engineer"],
+    "python developer": ["Python Engineer", "Backend Python Developer", "FastAPI Developer"],
+    "ai engineer": ["Machine Learning Engineer", "Generative AI Engineer", "LLM Engineer"],
+    "ml engineer": ["Machine Learning Engineer", "AI Engineer", "Data Scientist"],
+    "machine learning engineer": ["AI Engineer", "Deep Learning Engineer", "Data Scientist"],
+    "full stack developer": ["Full Stack Engineer", "Software Developer", "React Node Developer"],
+    "frontend developer": ["React Developer", "UI Developer", "Frontend Engineer"],
+    "backend developer": ["Backend Engineer", "Software Engineer", "API Developer"],
+    "data scientist": ["Machine Learning Engineer", "AI Engineer", "Data Analyst"],
+}
+
+
+def expand_related_designations(
+    designations: list[str],
+    profile: dict[str, Any],
+    max_queries: int = 6,
+) -> list[str]:
+    """Expand up to 3 user designations into original + related job search queries."""
+    cleaned = [d.strip() for d in designations if d and d.strip()][:3]
+    if not cleaned:
+        fallback_kw = str(profile.get("search_filters", {}).get("keywords") or "Software Developer").strip()
+        cleaned = [fallback_kw]
+
+    results: list[str] = []
+    seen: set[str] = set()
+
+    def _add(q: str) -> None:
+        t = " ".join(q.strip().split())
+        if t and t.lower() not in seen and len(results) < max_queries:
+            seen.add(t.lower())
+            results.append(t)
+
+    for d in cleaned:
+        _add(d)
+
+    client = _get_gemini_client()
+    if client is not None and types is not None:
+        try:
+            prompt = f"""Generate closely related job search designations for a candidate targeting these roles:
+{json.dumps(cleaned)}
+
+Candidate Skills: {json.dumps((profile.get('candidate', {}).get('skills') or [])[:15])}
+
+Return up to {max_queries} concise job title search queries (including the exact originals first) so job portals return relevant related roles as well (e.g., for "Python Developer" include "Backend Engineer" or "AI Engineer" if aligned with skills).
+"""
+            model_name = os.environ.get("GEMINI_MODEL", Config.GEMINI_MODEL)
+            response = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    temperature=0.2,
+                    response_mime_type="application/json",
+                    response_schema=RelatedRolesResponse,
+                ),
+            )
+            parsed = response.parsed
+            if parsed is None and getattr(response, "text", None):
+                parsed = RelatedRolesResponse(**json.loads(response.text))
+            if parsed is not None:
+                for q in parsed.queries:
+                    _add(q)
+                return results
+        except Exception:
+            pass
+
+    for d in cleaned:
+        for related in _ROLE_FAMILY_FALLBACK.get(d.lower(), []):
+            _add(related)
+        if "developer" in d.lower():
+            _add(d.lower().replace("developer", "engineer").title())
+        elif "engineer" in d.lower():
+            _add(d.lower().replace("engineer", "developer").title())
+
+    return results

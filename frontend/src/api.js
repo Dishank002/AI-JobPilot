@@ -30,11 +30,16 @@ export const api = {
       method: 'POST',
       headers: JSON_HEADERS,
     }),
-  startAgent: (portals, dailyCap) =>
+  startAgent: (portals, dailyCap, designations = null, includeRelated = true) =>
     request('/api/agent/start', {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ portals, daily_cap: dailyCap }),
+      body: JSON.stringify({
+        portals,
+        daily_cap: dailyCap,
+        designations,
+        include_related: includeRelated,
+      }),
     }),
   stopAgent: () =>
     request('/api/agent/stop', {

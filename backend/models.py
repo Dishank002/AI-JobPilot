@@ -83,6 +83,7 @@ class Job(db.Model):
             "company": self.company,
             "title": self.title,
             "location": self.location or "",
+            "job_description": self.job_description or "",
             "status": self.status,
             "pdf_filename": pdf_name,
             "pdf_url": (

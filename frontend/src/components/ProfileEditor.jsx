@@ -385,7 +385,7 @@ export default function ProfileEditor({ onRefreshStatus }) {
     }))
   }
 
-  const selectedLocations = (profile?.search_filters?.locations || []).slice(0, 4)
+  const selectedLocations = (profile?.search_filters?.locations || []).slice(0, 5)
   const selectedSkills = profile?.candidate?.skills || []
 
   // Prioritize big cities first (INDIA_CITIES order), with startsWith ranked ahead of contains
@@ -410,8 +410,8 @@ export default function ProfileEditor({ onRefreshStatus }) {
   const addCity = (cityName) => {
     const clean = cityName.trim()
     if (!clean) return
-    if (selectedLocations.length >= 4) {
-      notify('error', 'You can select up to 4 cities only.')
+    if (selectedLocations.length >= 5) {
+      notify('error', 'You can select up to 5 cities only.')
       return
     }
     if (selectedLocations.some((c) => c.toLowerCase() === clean.toLowerCase())) {
@@ -819,10 +819,10 @@ export default function ProfileEditor({ onRefreshStatus }) {
             <div ref={cityBoxRef} className="relative">
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-xs font-medium text-slate-600">
-                  Target Locations (India cities, max 4)
+                  Target Locations (India cities, max 5)
                 </label>
                 <span className="text-[11px] text-slate-500">
-                  {selectedLocations.length} / 4 selected
+                  {selectedLocations.length} / 5 selected
                 </span>
               </div>
               <div
@@ -852,7 +852,7 @@ export default function ProfileEditor({ onRefreshStatus }) {
                 <input
                   type="text"
                   value={cityQuery}
-                  disabled={selectedLocations.length >= 4}
+                  disabled={selectedLocations.length >= 5}
                   onFocus={() => setCityMenuOpen(true)}
                   onChange={(e) => {
                     setCityQuery(e.target.value)
@@ -871,15 +871,15 @@ export default function ProfileEditor({ onRefreshStatus }) {
                     }
                   }}
                   placeholder={
-                    selectedLocations.length >= 4
-                      ? 'Max 4 cities selected'
+                    selectedLocations.length >= 5
+                      ? 'Max 5 cities selected'
                       : 'Type Indian city (e.g. Bengaluru, Mumbai)...'
                   }
                   className="flex-1 min-w-[160px] text-sm bg-transparent outline-none py-0.5 disabled:cursor-not-allowed"
                 />
               </div>
 
-              {cityMenuOpen && selectedLocations.length < 4 && (
+              {cityMenuOpen && selectedLocations.length < 5 && (
                 <div className="absolute z-20 mt-1 w-full max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg py-1">
                   {citySuggestions.length === 0 ? (
                     <button

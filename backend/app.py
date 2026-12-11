@@ -112,13 +112,24 @@ def create_app() -> Flask:
         payload = request.get_json(silent=True) or {}
         portals = payload.get("portals", ["linkedin", "naukri"])
         daily_cap = payload.get("daily_cap")
+        designations = payload.get("designations")
+        include_related = payload.get("include_related", True)
         if daily_cap is not None:
             try:
                 daily_cap = max(1, min(100, int(daily_cap)))
             except (TypeError, ValueError):
                 return jsonify({"ok": False, "error": "daily_cap must be an integer."}), 400
+        if designations is not None:
+            if not isinstance(designations, list):
+                return jsonify({"ok": False, "error": "designations must be a list."}), 400
+            designations = [str(d).strip() for d in designations if str(d).strip()][:3]
 
-        ok, message = agent_controller.start(portals=portals, daily_cap=daily_cap)
+        ok, message = agent_controller.start(
+            portals=portals,
+            daily_cap=daily_cap,
+            designations=designations,
+            include_related=bool(include_related),
+        )
         return jsonify({"ok": ok, "message": message}), (200 if ok else 409)
 
     @app.post("/api/agent/stop")

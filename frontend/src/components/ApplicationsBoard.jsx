@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useState } from 'react'
 import {
   CheckCircle2,
   ExternalLink,
+  Eye,
   FileText,
   Image as ImageIcon,
+  MapPin,
   RefreshCw,
   Search,
   Trash2,
@@ -41,6 +43,7 @@ export default function ApplicationsBoard({ onRefreshStatus }) {
   const [loading, setLoading] = useState(true)
   const [pdfModal, setPdfModal] = useState(null)
   const [shotModal, setShotModal] = useState(null)
+  const [detailModal, setDetailModal] = useState(null)
 
   const loadJobs = useCallback(async () => {
     try {
@@ -184,19 +187,35 @@ export default function ApplicationsBoard({ onRefreshStatus }) {
                 jobs.map((job) => (
                   <tr key={job.id} className="hover:bg-slate-50/70 transition-colors">
                     <td className="px-5 py-4 align-top">
-                      <div className="font-semibold text-slate-900">{job.title}</div>
+                      <button
+                        type="button"
+                        onClick={() => setDetailModal(job)}
+                        className="font-semibold text-slate-900 hover:text-indigo-600 text-left"
+                      >
+                        {job.title}
+                      </button>
                       <div className="text-xs text-slate-600 mt-0.5">
                         {job.company}
                         {job.location ? ` · ${job.location}` : ''}
                       </div>
-                      <a
-                        href={job.job_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-xs text-indigo-600 hover:underline mt-1"
-                      >
-                        Listing <ExternalLink className="w-3 h-3" />
-                      </a>
+                      <div className="flex flex-wrap items-center gap-3 mt-1">
+                        <a
+                          href={job.job_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-xs text-indigo-600 hover:underline"
+                        >
+                          Listing <ExternalLink className="w-3 h-3" />
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => setDetailModal(job)}
+                          className="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-indigo-600 font-medium"
+                        >
+                          <Eye className="w-3 h-3" />
+                          Full Details
+                        </button>
+                      </div>
                     </td>
 
                     <td className="px-4 py-4 align-top">
@@ -222,6 +241,11 @@ export default function ApplicationsBoard({ onRefreshStatus }) {
                       {job.notes && (
                         <p className="text-xs text-slate-500 mt-1 leading-relaxed">{job.notes}</p>
                       )}
+                      {job.job_description && (
+                        <p className="text-[11px] text-slate-400 mt-1.5 line-clamp-2 leading-relaxed">
+                          {job.job_description}
+                        </p>
+                      )}
                     </td>
 
                     <td className="px-4 py-4 align-top text-xs text-slate-500 whitespace-nowrap">
@@ -230,6 +254,14 @@ export default function ApplicationsBoard({ onRefreshStatus }) {
 
                     <td className="px-5 py-4 align-top text-right">
                       <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setDetailModal(job)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          Details
+                        </button>
                         {job.pdf_url && (
                           <button
                             type="button"
@@ -292,6 +324,147 @@ export default function ApplicationsBoard({ onRefreshStatus }) {
           </table>
         </div>
       </div>
+
+      {/* Full Job Details Modal */}
+      {detailModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-4 bg-slate-50/70">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-base font-bold text-slate-900">{detailModal.title}</h3>
+                  <span
+                    className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
+                      STATUS_BADGE[detailModal.status] || STATUS_BADGE.SKIPPED
+                    }`}
+                  >
+                    {detailModal.status.replace('_', ' ')}
+                  </span>
+                  <span className="inline-flex px-2 py-0.5 rounded-md text-xs font-medium capitalize bg-white text-slate-700 border border-slate-200">
+                    {detailModal.portal}
+                  </span>
+                </div>
+                <div className="text-sm text-slate-600 mt-1 flex flex-wrap items-center gap-3">
+                  <span className="font-medium text-slate-800">{detailModal.company}</span>
+                  {detailModal.location && (
+                    <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                      <MapPin className="w-3.5 h-3.5" />
+                      {detailModal.location}
+                    </span>
+                  )}
+                  <span className="text-xs text-slate-400">
+                    {detailModal.applied_at
+                      ? `Applied: ${new Date(detailModal.applied_at).toLocaleString()}`
+                      : detailModal.created_at
+                        ? `Logged: ${new Date(detailModal.created_at).toLocaleString()}`
+                        : ''}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailModal(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-200/70 text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6 space-y-4 text-sm">
+              {/* Links & Action Strip */}
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={detailModal.job_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 bg-white hover:bg-slate-50 text-slate-700"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Open Portal Listing
+                </a>
+                {detailModal.external_url && detailModal.external_url !== detailModal.job_url && (
+                  <a
+                    href={detailModal.external_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Open Company Application Site
+                  </a>
+                )}
+                {detailModal.pdf_url && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const j = detailModal
+                      setDetailModal(null)
+                      setPdfModal(j)
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    View Tailored PDF
+                  </button>
+                )}
+                {detailModal.screenshot_url && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const j = detailModal
+                      setDetailModal(null)
+                      setShotModal(j)
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    View Screenshot
+                  </button>
+                )}
+                {detailModal.status === 'EXTERNAL_READY' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleMarkApplied(detailModal)
+                      setDetailModal(null)
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 hover:bg-emerald-700 text-white"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Mark Applied
+                  </button>
+                )}
+              </div>
+
+              {(detailModal.match_summary || detailModal.notes) && (
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                  {detailModal.match_summary && (
+                    <p className="text-xs text-slate-800">
+                      <span className="font-semibold">Resume Tailoring:</span> {detailModal.match_summary}
+                    </p>
+                  )}
+                  {detailModal.notes && (
+                    <p className="text-xs text-slate-600">
+                      <span className="font-semibold">Agent Notes:</span> {detailModal.notes}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div>
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                  Full Job Description
+                </h4>
+                <div className="p-4 rounded-xl border border-slate-200 bg-white text-xs text-slate-700 whitespace-pre-wrap leading-relaxed max-h-80 overflow-y-auto">
+                  {detailModal.job_description?.trim()
+                    ? detailModal.job_description
+                    : 'No job description text was captured for this listing. Open the portal listing link above to view full details.'}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Tailored PDF Preview Modal */}
       {pdfModal && (

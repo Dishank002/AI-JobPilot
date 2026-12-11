@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  Briefcase,
   CheckSquare,
   Globe,
   Lock,
@@ -8,6 +9,7 @@ import {
   Square,
   Terminal,
   Trash2,
+  X,
   XCircle,
 } from 'lucide-react'
 import { api } from '../api'
@@ -23,12 +25,32 @@ export default function AutopilotControl({ status, onRefreshStatus }) {
   const [loginPortal, setLoginPortal] = useState('both')
   const [portals, setPortals] = useState({ linkedin: true, naukri: true })
   const [dailyCap, setDailyCap] = useState(status.daily_cap || 20)
+  const [designations, setDesignations] = useState([])
+  const [designationInput, setDesignationInput] = useState('')
+  const [includeRelated, setIncludeRelated] = useState(true)
   const [logs, setLogs] = useState([])
   const [autoScroll, setAutoScroll] = useState(true)
   const [feedback, setFeedback] = useState(null)
   const [busy, setBusy] = useState(false)
 
   const logsEndRef = useRef(null)
+
+  useEffect(() => {
+    api.getProfile()
+      .then((prof) => {
+        const sf = prof?.search_filters || {}
+        const saved = Array.isArray(sf.designations) && sf.designations.length > 0
+          ? sf.designations.slice(0, 3)
+          : sf.keywords
+            ? [sf.keywords]
+            : []
+        setDesignations(saved)
+        if (typeof sf.include_related_roles === 'boolean') {
+          setIncludeRelated(sf.include_related_roles)
+        }
+      })
+      .catch(() => {})
+  }, [])
 
   useEffect(() => {
     if (status.daily_cap && !status.is_running) {
@@ -106,6 +128,25 @@ export default function AutopilotControl({ status, onRefreshStatus }) {
     }
   }
 
+  const addDesignation = (raw) => {
+    const clean = (raw || '').trim()
+    if (!clean) return
+    if (designations.length >= 3) {
+      showBanner('error', 'You can add up to 3 designations.')
+      return
+    }
+    if (designations.some((d) => d.toLowerCase() === clean.toLowerCase())) {
+      setDesignationInput('')
+      return
+    }
+    setDesignations((prev) => [...prev, clean].slice(0, 3))
+    setDesignationInput('')
+  }
+
+  const removeDesignation = (item) => {
+    setDesignations((prev) => prev.filter((d) => d !== item))
+  }
+
   const handleStart = async () => {
     const selected = Object.entries(portals)
       .filter(([, enabled]) => enabled)
@@ -114,9 +155,24 @@ export default function AutopilotControl({ status, onRefreshStatus }) {
       showBanner('error', 'Select at least one job portal (LinkedIn or Naukri).')
       return
     }
+    let finalDesignations = [...designations]
+    if (designationInput.trim() && finalDesignations.length < 3) {
+      const extra = designationInput.trim()
+      if (!finalDesignations.some((d) => d.toLowerCase() === extra.toLowerCase())) {
+        finalDesignations.push(extra)
+        setDesignations(finalDesignations)
+      }
+      setDesignationInput('')
+    }
+
     setBusy(true)
     try {
-      const res = await api.startAgent(selected, Number(dailyCap) || 20)
+      const res = await api.startAgent(
+        selected,
+        Number(dailyCap) || 20,
+        finalDesignations.length > 0 ? finalDesignations : null,
+        includeRelated
+      )
       showBanner('success', res.message)
       onRefreshStatus()
       fetchLogs()
@@ -312,9 +368,79 @@ export default function AutopilotControl({ status, onRefreshStatus }) {
                 </p>
               </div>
             </div>
+
+            {/* Target Designations (up to 3) + Related Roles */}
+            <div className="mt-4 pt-4 border-t border-slate-100">
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-medium uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                  <Briefcase className="w-3.5 h-3.5 text-indigo-600" />
+                  Target Designations (Max 3)
+                </label>
+                <span className="text-[11px] text-slate-500">{designations.length} / 3 added</span>
+              </div>
+              <div className="min-h-[40px] w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white focus-within:ring-2 focus-within:ring-indigo-500 flex flex-wrap items-center gap-1.5">
+                {designations.map((role) => (
+                  <span
+                    key={role}
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200"
+                  >
+                    {role}
+                    {!status.is_running && (
+                      <button
+                        type="button"
+                        onClick={() => removeDesignation(role)}
+                        className="hover:text-rose-600"
+                        aria-label={`Remove ${role}`}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </span>
+                ))}
+                <input
+                  type="text"
+                  disabled={status.is_running || designations.length >= 3}
+                  value={designationInput}
+                  onChange={(e) => setDesignationInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ',') {
+                      e.preventDefault()
+                      addDesignation(designationInput)
+                    } else if (e.key === 'Backspace' && !designationInput && designations.length > 0) {
+                      removeDesignation(designations[designations.length - 1])
+                    }
+                  }}
+                  placeholder={
+                    designations.length >= 3
+                      ? 'Max 3 designations added'
+                      : 'e.g. Software Developer, Python Developer, AI Engineer (press Enter)'
+                  }
+                  className="flex-1 min-w-[200px] text-xs bg-transparent outline-none py-0.5 disabled:cursor-not-allowed"
+                />
+                {designationInput.trim() && designations.length < 3 && !status.is_running && (
+                  <button
+                    type="button"
+                    onClick={() => addDesignation(designationInput)}
+                    className="px-2 py-0.5 rounded bg-indigo-600 text-white text-[11px] font-medium hover:bg-indigo-700"
+                  >
+                    Add
+                  </button>
+                )}
+              </div>
+              <label className="mt-2 inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeRelated}
+                  disabled={status.is_running}
+                  onChange={(e) => setIncludeRelated(e.target.checked)}
+                  className="rounded border-slate-300 text-indigo-600"
+                />
+                Also search &amp; apply to related roles (not just exact designation matches)
+              </label>
+            </div>
           </div>
 
-          <div className="mt-6 flex items-center gap-3">
+          <div className="mt-5 flex items-center gap-3">
             {!status.is_running ? (
               <button
                 type="button"
